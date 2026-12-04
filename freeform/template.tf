@@ -307,6 +307,8 @@ resource "coder_agent" "main" {
 
     ${file("${path.module}/mkcert-setup.sh")}
 
+    ${file("${path.module}/gopls-mcp-setup.sh")}
+
     # Ensure yq and linuxbrew are in PATH for this session
     export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
 

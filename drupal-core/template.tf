@@ -468,6 +468,8 @@ resource "coder_agent" "main" {
 
     ${file("${path.module}/mkcert-setup.sh")}
 
+    ${file("${path.module}/gopls-mcp-setup.sh")}
+
     # ==========================================
     # DRUPAL CORE AUTOMATIC SETUP
     # ==========================================
