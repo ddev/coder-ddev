@@ -310,6 +310,10 @@ run "claude_runner_enabled" {
     error_message = "each runner must get a hooks dir whose post-session hook sweeps its checkouts"
   }
   assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d > ~/.local/bin/claude-runner-loop", coder_agent.main.startup_script)[0]), "*\" (deleted)\")")
+    error_message = "the runner loop must restart an idle runner whose executable an upgrade deleted, or its next session fails with ENOENT"
+  }
+  assert {
     condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d \\| sudo tee /etc/claude-code/managed-settings.d/coder-runner.json", coder_agent.main.startup_script)[0]), "/home/coder/.local/bin/claude-session-identity")
     error_message = "startup script must install the SessionStart hook that sets the commit identity to the session's GitHub account"
   }

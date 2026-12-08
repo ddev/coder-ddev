@@ -22,9 +22,22 @@ hooks="$HOME/.claude-runner/hooks/runner-$n"
 mkdir -p "$hooks"
 printf '#!/usr/bin/env bash\nexec "$HOME/.local/bin/claude-runner-sweep" %q\n' "$base" >"$hooks/post-session"
 chmod +x "$hooks/post-session"
+loop_pid=$$
 while true; do
   "$HOME/.local/bin/claude-runner-sweep" "$base"
   started=$(date +%s)
+  # A runner starts each session from its own executable, so once an upgrade
+  # (brew upgrade claude-code@latest) deletes it, sessions fail with ENOENT.
+  # Stop such a runner while it has no session; the loop starts the new one.
+  (
+    while sleep 60; do
+      runner=$(pgrep -P "$loop_pid" -f '^[^ ]*claude self-hosted-runner') || continue
+      case "$(readlink "/proc/$runner/exe")" in
+        *" (deleted)") pgrep -P "$runner" >/dev/null || kill "$runner" ;;
+      esac
+    done
+  ) &
+  watcher=$!
   /home/linuxbrew/.linuxbrew/bin/claude self-hosted-runner \
     --environment-secret-file "${secret_file}" \
     --base-dir "$base" \
@@ -38,6 +51,7 @@ while true; do
     --health-port 0 \
     --log-file "/tmp/claude-runner-$n.log"
   rc=$?
+  kill "$watcher" 2>/dev/null
   # A runner that fails at once (a revoked secret, no network) would otherwise retry every 5s.
   delay=5
   [ $(( $(date +%s) - started )) -lt 60 ] && delay=60

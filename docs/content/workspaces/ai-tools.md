@@ -87,6 +87,8 @@ claude --version
 
 The VS Code extension updates itself from the Marketplace.
 
+The [self-hosted runner](#claude-code-self-hosted-runner) needs no restart after an upgrade. Within a minute, each idle runner stops and starts again on the new version. A runner with a session running switches when the session ends.
+
 ## Claude Code remote control
 
 Turn on **Enable Claude Code remote control** in the workspace's settings (all templates offer it) to drive Claude Code in the workspace from [claude.ai/code](https://claude.ai/code) or the Claude mobile app, even when no browser tab or terminal is open.
