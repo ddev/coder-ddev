@@ -1,17 +1,15 @@
 locals {
-  # Downstream templates can require an agent while offering the others as extras.
-  required_coding_agents = []
-  default_coding_agents  = ["claude"]
   coding_agent_options = {
     claude = "Claude Code"
     codex  = "Codex CLI"
   }
-  selected_coding_agents      = setunion(toset(jsondecode(data.coder_parameter.coding_agents.value)), toset(local.required_coding_agents))
+  selected_coding_agents      = toset(jsondecode(data.coder_parameter.coding_agents.value))
   coding_agent_directory      = local.workspace_home
   codex_remote_enabled        = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_remote_control[0].value), false)
   codex_skip_permissions      = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_skip_permissions[0].value), false)
   codex_permission_flag       = local.codex_skip_permissions ? " --skip-permissions" : ""
   codex_system_config_command = "printf '%s' '${filebase64("${path.module}/codex-system-config.sh")}' | base64 -d | sudo -n bash -s -- '${local.codex_skip_permissions}'"
+  codex_container_setup       = contains(local.selected_coding_agents, "codex") ? "sudo chown coder:coder /home/coder && ${local.codex_system_config_command} && " : ""
   codex_remote_source         = "printf '%s' '${filebase64("${path.module}/codex-remote.py")}' | base64 -d"
   codex_remote_arguments      = "\"$(printf '%s' '${base64encode(data.coder_workspace.me.name)}' | base64 -d)\" \"$(printf '%s' '${base64encode(local.coding_agent_directory)}' | base64 -d)\" '${data.coder_workspace.me.id}'"
   codex_helper_command        = "python3 -u \"$HOME/.local/lib/ddev-freeform/codex-remote.py\""
@@ -25,11 +23,11 @@ data "coder_parameter" "coding_agents" {
   description  = "Choose optional agent integrations. Claude is selected by default to preserve existing workspace settings. Removing an integration hides its apps and startup hooks; it does not uninstall binaries or delete saved data."
   type         = "list(string)"
   form_type    = "multi-select"
-  default      = jsonencode(local.default_coding_agents)
+  default      = jsonencode(["claude"])
   mutable      = true
   order        = 9
   dynamic "option" {
-    for_each = { for key, label in local.coding_agent_options : key => label if !contains(local.required_coding_agents, key) }
+    for_each = local.coding_agent_options
     content {
       name  = option.value
       value = option.key
