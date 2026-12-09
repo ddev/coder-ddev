@@ -124,7 +124,7 @@ stagger_if_needed() {
 # Fail fast if the ci-lock template itself is missing (e.g. never pushed to
 # this Coder deployment) rather than retrying a doomed `coder create` for the
 # whole job timeout -- that failure mode would waste hours per job with no
-# indication of the real problem. See docs/admin/server-setup.md for the
+# indication of the real problem. See docs/content/self-hosting/server-setup.md for the
 # one-time `make push-all-templates` setup step.
 if ! templates_json=$(coder templates list --output json 2>&1); then
   echo "ERROR: 'coder templates list' failed; cannot verify ci-lock template exists:" >&2
@@ -133,7 +133,7 @@ if ! templates_json=$(coder templates list --output json 2>&1); then
 fi
 if ! echo "$templates_json" | jq -e '[.[] | select(.Template.name=="ci-lock")] | length > 0' >/dev/null 2>&1; then
   echo "ERROR: no 'ci-lock' template found on this Coder deployment." >&2
-  echo "Run 'make push-all-templates' against it once (see docs/admin/server-setup.md)." >&2
+  echo "Run 'make push-all-templates' against it once (see docs/content/self-hosting/server-setup.md)." >&2
   exit 1
 fi
 

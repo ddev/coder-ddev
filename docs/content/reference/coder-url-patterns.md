@@ -1,181 +1,95 @@
-# Coder URL and Routing Patterns
+# URL and Routing Patterns
 
-Reference for how Coder constructs workspace URLs, what environment variables are available, and how this interacts with DDEV's Traefik router for multi-project routing.
+How Coder builds workspace URLs, which environment variables a workspace has, and how the templates route those URLs to DDEV projects. Read this when you configure a dev server, a proxy or a script that needs to know its public URL. For everyday use, [Multiple projects](../freeform/multiple-projects.md#how-it-works) has the short version.
 
-## URL Anatomy
+## App URLs
 
-Coder routes workspace traffic in two distinct ways, each producing a different URL pattern.
-
----
-
-## 1. Named App URLs (`coder_app` with `subdomain = true`)
-
-**Official docs:** The URL construction pattern for named apps is not documented in a single canonical place. The closest references are:
-
-- [coder.com/docs/admin/networking/wildcard-access-url](https://coder.com/docs/admin/networking/wildcard-access-url) — shows the example `8080--main--myworkspace--john.coder.example.com`
-- [registry.terraform.io — coder_app resource](https://registry.terraform.io/providers/coder/coder/latest/docs/resources/app) — describes the `subdomain` attribute but does not spell out the URL format
-- [coder/coder source: appurl.go](https://github.com/coder/coder/blob/main/coderd/workspaceapps/appurl/appurl.go) — the Go source that generates the subdomain
+Each app button on the workspace page (a project's site, Mailpit, xhgui, VS Code) has its own subdomain:
 
 ```text
-https://{slug}--{workspace}--{owner}.{wildcard-domain}/
+https://<slug>--<workspace>--<owner>.coder.ddev.com/
 ```
 
-When a workspace has only one agent (the normal case), the agent name is omitted. If a workspace defines multiple agents you get:
+| Part        | Example              | Where it comes from                                         |
+| ----------- | -------------------- | ----------------------------------------------------------- |
+| `slug`      | `blog`, `mailpit-blog`, `drupal-site` | The app's `slug` in the template              |
+| `workspace` | `agency`             | The workspace name (`CODER_WORKSPACE_NAME`)                 |
+| `owner`     | `jdoe`               | Your Coder username, not your display name (`CODER_WORKSPACE_OWNER_NAME`) |
+
+The slugs the templates use:
+
+| Template       | Site                | Mailpit           | xhgui           |
+| -------------- | ------------------- | ----------------- | --------------- |
+| freeform       | `<project>`         | `mailpit-<project>` | `xhgui-<project>` |
+| drupal-core    | `drupal-site`       | `mailpit`         |                 |
+| drupal-contrib | `drupal-site`       | `mailpit`         |                 |
+
+For example, the freeform project `blog` in workspace `agency` owned by `jdoe` is at `https://blog--agency--jdoe.coder.ddev.com/`.
+
+Coder terminates TLS and sends the request on to the workspace over plain HTTP. Only you can open app URLs unless the app is shared; the **Public Sharing** setting makes the site apps public, and Mailpit and xhgui always stay private. Coder's [wildcard access URL documentation](https://coder.com/docs/admin/networking/wildcard-access-url) describes the format.
+
+## Port URLs
+
+Any port listening in the workspace can be opened from the workspace page with the **Ports** button, without a template app. Port URLs include the agent name, which is `main` in all of these templates:
 
 ```text
-https://{slug}--{agent}--{workspace}--{owner}.{wildcard-domain}/
+https://<port>--main--<workspace>--<owner>.coder.ddev.com/
 ```
 
-| Component | Example | Source |
-| --------- | ------- | ------ |
-| `slug` | `ddev-web`, `mailpit`, `adminer` | `slug` attribute on `coder_app` resource |
-| `agent` | `main` | `coder_agent` resource name (only included when multiple agents exist) |
-| `workspace` | `myworkspace` | `CODER_WORKSPACE_NAME` |
-| `owner` | `rfay` | `CODER_WORKSPACE_OWNER` (username, not display name) |
-| `wildcard-domain` | `coder.ddev.com` | `CODER_WILDCARD_ACCESS_URL` minus the leading `*.` |
+For example, port 5173 in workspace `agency` is at `https://5173--main--agency--jdoe.coder.ddev.com/`. Add `s` after the port number (`5173s--main--...`) when the service in the workspace itself speaks HTTPS.
 
-**Example** — a `coder_app` with `slug = "mailpit"` in workspace `myworkspace` owned by `rfay`:
+DDEV add-on services with a web interface get URLs of this form; `ddev launch` lists them after `ddev coder-setup`. They're private unless you share the port from the **Ports** menu.
 
-```text
-https://mailpit--myworkspace--rfay.coder.ddev.com/
-```
+!!! note "63-character limit"
+    Each part of a hostname between dots can be at most 63 characters. A long workspace name and username together can push a URL past the limit, and then that URL doesn't work. Pick a shorter workspace name if this happens. Port forwarding from the CLI isn't affected.
 
-The Coder server terminates TLS and reverse-proxies to the `url` configured on the `coder_app` (e.g. `http://localhost:8025`). The wildcard TLS certificate must cover `*.coder.ddev.com`.
+See Coder's [port forwarding documentation](https://coder.com/docs/admin/networking/port-forwarding).
 
-**Scheme correction (X-Forwarded-Proto):** Because Coder terminates TLS and forwards to DDEV's Traefik over plain HTTP entrypoints (`tls: false`), Traefik would otherwise hand the backend `X-Forwarded-Proto: http`. Apps behind these routes (the TYPO3 backend, Vite/Astro dev servers, etc.) then generate `http://` URLs, and browsers break on the resulting `https://`→`http://` downgrade — e.g. TYPO3 throws `MissingReferrerException` on `/typo3/` because the browser drops the `Referer` header. To prevent this, `coder-routes` attaches a Traefik `headers` middleware (`{project}-coder-https`) to every generated router that forces `X-Forwarded-Proto: https` (plus `X-Forwarded-Ssl: on`, `X-Forwarded-Port: 443`), restoring the real external scheme the backend sees.
+## Forwarding to your computer
 
-**`share` options** — controls who can open the URL:
-
-| Value | Access |
-| ----- | ------ |
-| `"owner"` | Workspace owner only (default) |
-| `"authenticated"` | Any logged-in Coder user |
-| `"public"` | Anyone with the URL |
-
-All three attribute values above are still valid at the Terraform level, but the `drupal-core`, `drupal-contrib`, and `freeform` templates only ever expose a binary Private/Public switch (a `coder_parameter` of `type = "bool"`) through their workspace UI — they never set `share = "authenticated"`.
-
-**Limits:** No documented per-workspace limit on `coder_app` resources. Use the `order` attribute (integer) and `group` attribute (string, max 64 chars) to control dashboard layout.
-
----
-
-## 2. Dashboard Port-Forwarding URLs (dynamic, no `coder_app` needed)
-
-**Official docs:** [coder.com/docs/admin/networking/port-forwarding](https://coder.com/docs/admin/networking/port-forwarding)
-
-Any port in the workspace can be forwarded on demand from the Coder dashboard without declaring a `coder_app`. The URL pattern always includes the agent name:
-
-```text
-https://{port}--{agent}--{workspace}--{owner}.{wildcard-domain}/
-```
-
-For HTTPS (port gets TLS passthrough from Coder):
-
-```text
-https://{port}s--{agent}--{workspace}--{owner}.{wildcard-domain}/
-```
-
-**Example** — port 3000 on agent `main` in workspace `myworkspace`:
-
-```text
-https://3000--main--myworkspace--rfay.coder.ddev.com/
-```
-
-> **Note:** Each hostname segment must not exceed 63 characters (DNS label limit). Long workspace or owner names can push past this limit, disabling dashboard port forwarding for that port. CLI port forwarding is unaffected.
-
----
-
-## 3. CLI Port Forwarding (localhost only)
+The Coder CLI can make a workspace port available as `localhost` on your computer. No coder.ddev.com URL is involved:
 
 ```bash
-# Single port
-coder port-forward myworkspace --tcp 8080:80
-
-# Multiple ports / ranges
-coder port-forward myworkspace --tcp 3000,9990-9999
-
-# Agent-qualified (multi-agent workspaces)
-coder port-forward myworkspace.main --tcp 8080:80
+coder port-forward agency --tcp 8080:80           # localhost:8080 → workspace port 80
+coder port-forward agency --tcp 3000,9990-9999    # several ports and ranges
 ```
 
-Traffic arrives at `http://localhost:{local-port}` — no Coder domain involved. This bypasses TLS and the wildcard domain entirely.
-
----
-
-## 4. SSH Port Forwarding
+After `coder config-ssh`, plain SSH forwarding works too, with `<workspace>.coder` as the host:
 
 ```bash
-ssh -L 8080:localhost:8000 coder.myworkspace
+ssh -L 8080:localhost:80 agency.coder
 ```
 
-Standard OpenSSH local port forwarding through Coder's SSH proxy. Also localhost-only.
+See [Using the Coder CLI](../workspaces/coder-cli.md#forward-ports-to-your-computer).
 
----
+## How requests reach a DDEV project
 
-## Environment Variables in Workspaces
+In a freeform workspace, every project's site and Mailpit and xhgui apps point at DDEV's router inside the workspace. Coder passes the original hostname along, and the router picks the project by that hostname:
 
-### Identity
+1. `ddev coder-setup` adds `.ddev/config.coder.yaml` to the project. It contains a post-start hook that runs `ddev coder-routes`.
+2. On every `ddev start`, `ddev coder-routes` writes Traefik rules that match the project's `coder.ddev.com` hostnames and send them to the project's web, Mailpit and xhgui containers.
+3. The rules also set `X-Forwarded-Proto: https`, `X-Forwarded-Ssl: on` and `X-Forwarded-Port: 443`. Without them, applications would see the plain-HTTP hop from Coder and build `http://` links, which breaks things such as the TYPO3 backend and Vite dev servers.
 
-Variables marked **[native]** are injected by the Coder agent automatically. Variables marked **[template]** are set via `env` blocks in the `coder_agent` resource and may differ between templates.
+The drupal-core and drupal-contrib templates have one project each and route to it directly.
 
-| Variable | Example | Description |
-| -------- | ------- | ----------- |
-| `CODER_WORKSPACE_NAME` | `myworkspace` | Workspace name **[native]** |
-| `CODER_WORKSPACE_ID` | `<uuid>` | Workspace UUID **[native]** |
-| `CODER_WORKSPACE_TRANSITION` | `start` | `start` or `stop` **[native]** |
-| `CODER_WORKSPACE_OWNER_NAME` | `rfay` | Owner **username** (set from `data.coder_workspace_owner.me.name` in this template) **[template]** |
-| `CODER_WORKSPACE_OWNER_EMAIL` | `accounts@ddev.com` | Owner email **[template]** |
+## Environment variables
 
-> **Important:** In the drupal-core and freeform templates, `CODER_WORKSPACE_OWNER_NAME` holds the **username** (e.g. `rfay`), not the display name. It is set from `data.coder_workspace_owner.me.name` in the `coder_agent` env block. This is what the `coder-routes` script uses to build Host-header rules.
+These are set in the workspace. `ddev coder-setup` also passes them into the project's web container, so a dev server running there can build its public URL.
 
-### Template / Build
+| Variable                      | Example                                          | Notes |
+| ----------------------------- | ------------------------------------------------ | ----- |
+| `CODER`                       | `true`                                           | Set in every Coder workspace |
+| `CODER_WORKSPACE_NAME`        | `agency`                                         | |
+| `CODER_WORKSPACE_OWNER_NAME`  | `jdoe`                                           | Coder username |
+| `CODER_WORKSPACE_AGENT_NAME`  | `main`                                           | |
+| `CODER_AGENT_URL`             | `https://coder.ddev.com/`                        | The Coder server, not the wildcard domain |
+| `VSCODE_PROXY_URI`            | `https://{{port}}--main--agency--jdoe.coder.ddev.com` | Port URL template; replace `{{port}}` with a port number |
 
-| Variable | Example | Description |
-| -------- | ------- | ----------- |
-| `CODER_WORKSPACE_TEMPLATE_NAME` | `freeform` | Template name |
-| `CODER_WORKSPACE_TEMPLATE_VERSION` | `v1.2.3` | Template version |
-
-### Agent
-
-| Variable | Description |
-| -------- | ----------- |
-| `CODER_AGENT_TOKEN` | Agent auth token |
-| `CODER_AGENT_NAME` | Agent name (e.g. `main`) |
-| `CODER_AGENT_URL` | Coder server base URL — e.g. `https://coder.ddev.com` |
-
-### IDE/Proxy
-
-| Variable | Example | Description |
-| -------- | ------- | ----------- |
-| `VSCODE_PROXY_URI` | `https://vscode-web--myworkspace--rfay.coder.ddev.com/proxy/{{port}}/` | VS Code proxy template URI; `{{port}}` is replaced at runtime |
-
-### Deriving the wildcard domain at runtime
-
-The wildcard domain is **not** directly injected as an env var, but can be extracted from `VSCODE_PROXY_URI` or `CODER_AGENT_URL`:
+The wildcard domain (`coder.ddev.com`) isn't set as a variable of its own. Take it from `VSCODE_PROXY_URI`, then build any app URL:
 
 ```bash
-# From VSCODE_PROXY_URI (preferred — always a subdomain of the wildcard domain)
-DOMAIN=$(echo "$VSCODE_PROXY_URI" | sed -E 's|https?://[^.]+\.(.+?)(/.*)?$|\1|')
-
-# Fallback: from CODER_AGENT_URL (the Coder server hostname, not the wildcard domain)
-DOMAIN=$(echo "$CODER_AGENT_URL" | sed -E 's|https?://(.+?)(/.*)?$|\1|')
+DOMAIN=$(echo "$VSCODE_PROXY_URI" | sed -E 's|https?://[^.]+\.([^/]+).*|\1|')
+echo "https://my-app--${CODER_WORKSPACE_NAME}--${CODER_WORKSPACE_OWNER_NAME}.${DOMAIN}"
 ```
 
-Once you have `DOMAIN`, `CODER_WORKSPACE_NAME`, and `CODER_WORKSPACE_OWNER_NAME`, you can construct any app URL:
-
-```bash
-echo "https://${slug}--${CODER_WORKSPACE_NAME}--${CODER_WORKSPACE_OWNER_NAME}.${DOMAIN}"
-```
-
----
-
-## Server Configuration Requirements
-
-| Setting | Value | Purpose |
-| ------- | ----- | ------- |
-| `CODER_ACCESS_URL` | `https://coder.ddev.com` | Main Coder UI |
-| `CODER_WILDCARD_ACCESS_URL` | `*.coder.ddev.com` | Workspace app subdomains |
-| TLS cert SANs | `coder.ddev.com`, `*.coder.ddev.com` | Required; DNS-01 challenge for wildcard |
-
-The wildcard `*.coder.ddev.com` covers one level of subdomain only. Dashboard port-forwarding URLs like `8080--main--myworkspace--rfay.coder.ddev.com` are still a single-level subdomain of `coder.ddev.com`, so the wildcard cert covers them.
-
-**Official docs:** [coder.com/docs/admin/networking/wildcard-access-url](https://coder.com/docs/admin/networking/wildcard-access-url), [coder.com/docs/admin/setup](https://coder.com/docs/admin/setup)
+Running your own Coder server? The server needs a wildcard access URL and a wildcard TLS certificate for these URLs to work; see [Server setup](../self-hosting/server-setup.md).

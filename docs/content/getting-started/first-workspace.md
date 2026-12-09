@@ -51,6 +51,6 @@ Workspaces that go unused are deleted after a warning email. See [Workspace life
 ## Next steps
 
 - Bring your own project, or run several: [Freeform workspaces](../freeform/index.md).
-- Work on a Drupal issue instead: [Drupal quickstart](../drupal/quickstart.md).
+- Work on a Drupal issue instead: [Drupal contribution](../drupal/quickstart.md).
 - Use SSH, `scp` or desktop editors from your computer: [Using the Coder CLI](../workspaces/coder-cli.md).
 - Let Claude Code work in the workspace: [Claude Code](../workspaces/ai-tools.md).
