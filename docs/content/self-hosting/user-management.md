@@ -97,7 +97,7 @@ coder tokens remove <name-or-id>
 ```
 
 - `CODER_MAX_TOKEN_LIFETIME` caps token lifetimes for ordinary users, and `CODER_MAX_ADMIN_TOKEN_LIFETIME` (one week by default) for Owners and other admin roles. A long-lived token for an admin account, such as the idle cleanup's, needs the second one raised; see [Idle workspace cleanup](operations-guide.md#automated-idle-workspace-cleanup).
-- For automation, create a separate account rather than using a person's token, so its actions are attributed to it in the audit log and keep working when that person leaves. Coder 2.38 and later reject `--login-type none`, and `--service-account` needs Premium, so give the account a random password that nobody keeps. See [Create the `workspace-janitor` account and token](server-setup.md#create-the-workspace-janitor-account-and-token) for the commands.
+- For automation, create a separate account rather than using a person's token, so its actions are attributed to it in the audit log and keep working when that person leaves. Coder has deprecated `--login-type none` in favour of `--service-account`, so give the account a random password that nobody keeps instead. See [Create the `workspace-janitor` account and token](server-setup.md#create-the-workspace-janitor-account-and-token) for the commands.
 - Give automation the smallest role that works. The CI account on staging-coder.ddev.com has Template Admin; the idle cleanup account needs Owner, because no smaller built-in role can delete other users' workspaces.
 
 ## Workspace sharing

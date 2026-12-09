@@ -1106,7 +1106,7 @@ sudo systemctl restart coder
 
 The script lists and deletes every user's workspaces, which needs the `owner` role; without a Premium license there's no narrower role.
 
-Coder 2.38 and later reject `--login-type none`, and `--service-account` needs a Premium license, so the account gets a random password that nobody keeps. `coder users create` prints the password, so discard its output. Create the token after any password change, because changing the password revokes the account's tokens.
+Coder has deprecated `--login-type none` in favour of `--service-account`, so the account gets a random password that nobody keeps instead. That works on every Coder edition. `coder users create` prints the password, so discard its output. Create the token after any password change, because changing the password revokes the account's tokens.
 
 ```bash
 coder users create --username workspace-janitor \
