@@ -79,11 +79,15 @@ run "codex_system_defaults_before_agent" {
   }
 }
 
-run "deselected_codex_cleans_system_defaults" {
+run "claude_only_preserves_upstream_agent" {
   command = plan
+  override_data {
+    target = data.coder_parameter.coding_agents
+    values = { value = "[\"claude\"]" }
+  }
   assert {
-    condition     = startswith(local.codex_system_config_command, "printf '%s' '${filebase64("${path.module}/codex-system-config.sh")}' | base64 -d | sudo -n bash -s -- 'false'")
-    error_message = "Deselecting Codex must remove template-owned defaults even though the installer no longer runs."
+    condition     = local.codex_container_setup == "" && coder_agent.main.dir == "${local.workspace_home}/${data.coder_workspace.me.name}"
+    error_message = "Claude-only workspaces must keep the upstream container command and agent directory."
   }
 }
 
@@ -98,7 +102,7 @@ run "codex_remote_control" {
     values = { value = "true" }
   }
   assert {
-    condition     = length(coder_app.codex_remote_control) == 1 && coder_app.codex_remote_control[0].slug == "codex-pair" && coder_app.codex_remote_control[0].display_name == "Connect Codex" && strcontains(local.codex_remote_arguments, base64encode("project")) && strcontains(local.codex_remote_arguments, base64encode("/home/coder")) && local.coding_agent_directory == local.workspace_home && coder_agent.main.dir == local.workspace_home
+    condition     = length(coder_app.codex_remote_control) == 1 && coder_app.codex_remote_control[0].slug == "codex-pair" && coder_app.codex_remote_control[0].display_name == "Connect Codex" && strcontains(local.codex_remote_arguments, base64encode("project")) && strcontains(local.codex_remote_arguments, base64encode("/home/coder")) && local.coding_agent_directory == local.workspace_home
     error_message = "Pairing must use this workspace name and the same home folder as Claude."
   }
   assert {
@@ -177,6 +181,10 @@ run "legacy_default" {
 
 run "home_ready_before_agent" {
   command = plan
+  override_data {
+    target = data.coder_parameter.coding_agents
+    values = { value = "[\"codex\"]" }
+  }
   assert {
     condition     = startswith(docker_container.workspace[0].command[2], "sudo chown coder:coder /home/coder && ")
     error_message = "The bind-mounted home must be writable before the agent launches concurrent module scripts."

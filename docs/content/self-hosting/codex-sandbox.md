@@ -8,20 +8,7 @@ AppArmor policy and namespace restrictions are enforced by the **Coder Docker ho
 
 OpenAI documents a targeted bubblewrap profile for Ubuntu 24.04 in its [sandbox prerequisites](https://developers.openai.com/codex/concepts/sandboxing#prerequisites). On a host affected by the unprivileged user-namespace restriction, an administrator should inspect existing profiles and audit denials before installing or replacing a policy. Apply the profile on the Docker host, not in the workspace terminal.
 
-A guarded helper is included at `scripts/codex-bwrap-host-setup.sh` in the repository. Copy it to the Docker host and run it there with `sudo bash codex-bwrap-host-setup.sh`. It requires Ubuntu 24.04 and a writable host AppArmor policy interface, refuses container execution, validates the distribution profile, and refuses to replace a different existing profile. It does not change global sysctls. The helper has been syntax-checked, but host execution remains unverified.
-
-The equivalent documented package/profile setup is:
-
-```bash
-sudo apt-get update
-sudo apt-get install apparmor-profiles apparmor-utils
-sudo install -m 0644 \
-  /usr/share/apparmor/extra-profiles/bwrap-userns-restrict \
-  /etc/apparmor.d/bwrap-userns-restrict
-sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
-```
-
-Preserve any existing locally customized profile before replacing it. The profile must be available in the host's package version, and its executable attachment must apply to the workspace's `/usr/bin/bwrap`. Sysbox and AppArmor versions can affect confinement and profile attachment; loading the profile is not proof that it fixes a container. Verify from a workspace as its normal `coder` user:
+Verify from a workspace as its normal `coder` user:
 
 ```bash
 bwrap --version

@@ -177,7 +177,7 @@ variable "enable_adminer" {
 resource "coder_agent" "main" {
   arch = "amd64"
   os   = "linux"
-  dir  = local.coding_agent_directory
+  dir  = "${local.workspace_home}/${data.coder_workspace.me.name}"
 
   shutdown_script = <<EOT
     echo "Stopping DDEV"
@@ -579,8 +579,8 @@ resource "docker_container" "workspace" {
     "ELECTRON_NO_SANDBOX=1",
   ]
 
-  # Prepare the home and Codex system defaults before SSH or module scripts can start.
-  command = ["sh", "-c", "sudo chown coder:coder /home/coder && ${local.codex_system_config_command} && ${coder_agent.main.init_script}"]
+  # Only Codex needs prerequisites before concurrent agent scripts start.
+  command = ["sh", "-c", "${local.codex_container_setup}${coder_agent.main.init_script}"]
   restart = "unless-stopped"
 
   security_opts = [
