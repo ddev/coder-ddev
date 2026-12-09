@@ -171,9 +171,10 @@ sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io
 
 # Keep Docker's data under /data.
-# Sysbox 0.6.x can't run containers that have a time namespace, which Docker 29
-# adds by default; without "time-namespaces": false, workspaces fail with
+# Docker 29 gives containers a time namespace by default, which Sysbox 0.6.x
+# can't run: workspaces fail with
 # 'OCI runtime create failed: namespace {"time" ""} does not exist'.
+# coder.ddev.com keeps "time-namespaces": false with Sysbox 0.7.1 as well.
 sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 {
   "data-root": "/data/docker",
@@ -199,6 +200,8 @@ docker info --format '{{.DockerRootDir}}'   # /data/docker
 ```
 
 If you don't use a separate `/data` volume, drop the `data-root` line and the containerd `sed`, but keep the `time-namespaces` setting.
+
+coder.ddev.com's `daemon.json` also sets `"bip": "172.20.0.1/16"` and `"default-address-pools": [{"base": "172.25.0.0/16", "size": 24}]`. Add settings like these if Docker's default address ranges overlap networks your server needs to reach.
 
 ### Configure the firewall
 
@@ -335,14 +338,14 @@ Sysbox lets each workspace run its own Docker daemon without `--privileged`. It 
 sudo apt-get install -y jq
 
 # Download the package (check https://github.com/nestybox/sysbox/releases for the latest version)
-SYSBOX_VERSION=0.6.7
-wget https://downloads.nestybox.com/sysbox/releases/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb
+SYSBOX_VERSION=0.7.1
+wget https://github.com/nestybox/sysbox/releases/download/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb
 
 # The installer restarts Docker; stop running containers first
 sudo systemctl stop registry-mirror
 
 # Install
-sudo apt-get install -y ./sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb
+sudo apt-get install -y ./sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb
 
 # Start the registry mirror again
 sudo systemctl start registry-mirror
