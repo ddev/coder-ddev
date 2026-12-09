@@ -333,6 +333,26 @@ run "claude_runner_enabled" {
     condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d \\| sudo tee /etc/claude-code/managed-settings.d/coder-runner.json", coder_agent.main.startup_script)[0]), "\"matcher\":\"startup|resume\"")
     error_message = "the SessionStart hook must not run on compact or clear, when the changes are the session's own"
   }
+  assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d \\| sudo tee /etc/claude-code/managed-settings.d/coder-runner.json", coder_agent.main.startup_script)[0]), "/home/coder/.local/bin/claude-shared-docker-guard")
+    error_message = "startup script must install the PreToolUse hook that asks before a command affecting every container on the shared Docker daemon"
+  }
+  assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d > ~/.local/bin/claude-shared-docker-guard", coder_agent.main.startup_script)[0]), "permissionDecision")
+    error_message = "startup script must install claude-shared-docker-guard"
+  }
+  assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d > ~/.local/bin/claude-runner-loop", coder_agent.main.startup_script)[0]), "export DDEV_XDG_CONFIG_HOME=\"$HOME/.claude-runner/ddev-config/runner-$n\"")
+    error_message = "each runner's sessions must get their own DDEV global directory"
+  }
+  assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d > ~/.local/bin/claude-runner-loop", coder_agent.main.startup_script)[0]), "claude-runner-ddev-seed\" %q")
+    error_message = "the post-session hook must reset the runner's DDEV global directory from ~/.ddev"
+  }
+  assert {
+    condition     = strcontains(base64decode(regex("echo '([A-Za-z0-9+/=]+)' \\| base64 -d > ~/.local/bin/claude-runner-ddev-seed", coder_agent.main.startup_script)[0]), "global_config.yaml")
+    error_message = "startup script must install claude-runner-ddev-seed"
+  }
 }
 
 run "claude_runner_refuses_alongside_remote_control" {

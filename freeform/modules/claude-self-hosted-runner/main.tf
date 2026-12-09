@@ -50,13 +50,22 @@ locals {
       allow = ["Bash(gh-read:*)"]
     }
     hooks = {
-      # Refuses Bash commands that print a credential; see the script.
+      # Refuses Bash commands that print a credential, and asks before ones
+      # that affect every session's containers; see the scripts.
       PreToolUse = [{
         matcher = "Bash"
-        hooks = [{
-          type    = "command"
-          command = "/home/coder/.local/bin/claude-deny-token-commands"
-        }]
+        hooks = [
+          {
+            type    = "command"
+            command = "/home/coder/.local/bin/claude-deny-token-commands"
+          },
+          {
+            # Asks the user before a command that hits every container on
+            # the shared Docker daemon; see the script.
+            type    = "command"
+            command = "/home/coder/.local/bin/claude-shared-docker-guard"
+          },
+        ]
       }]
       SessionStart = [{
         # Not "compact" or "clear": by then the changes are the session's own.

@@ -15,16 +15,23 @@ export GIT_CONFIG_GLOBAL="$base/.gitconfig"
 # forwarded agent when one is connected, otherwise the Coder workspace key.
 # Without it, sessions can't push to an SSH remote such as a fork.
 export SSH_AUTH_SOCK="$HOME/.ssh-agent-relay/agent.sock"
+# Each runner gets its own DDEV global directory, so sessions don't share a
+# project list or global settings with each other or with the owner's ~/.ddev.
+# It sits outside $base, which the sweep cleans. claude-runner-ddev-seed resets
+# it from ~/.ddev before every session.
+export DDEV_XDG_CONFIG_HOME="$HOME/.claude-runner/ddev-config/runner-$n"
 # The runner keeps its checkouts between sessions. Its post-session hook cleans
-# them (claude-runner-sweep), and so does this loop before every start, for a
+# them (claude-runner-sweep) and resets the DDEV global directory
+# (claude-runner-ddev-seed), and so does this loop before every start, for a
 # runner that was killed before its hook ran, as when the workspace stops.
 hooks="$HOME/.claude-runner/hooks/runner-$n"
 mkdir -p "$hooks"
-printf '#!/usr/bin/env bash\nexec "$HOME/.local/bin/claude-runner-sweep" %q\n' "$base" >"$hooks/post-session"
+printf '#!/usr/bin/env bash\n"$HOME/.local/bin/claude-runner-ddev-seed" %q\nexec "$HOME/.local/bin/claude-runner-sweep" %q\n' "$DDEV_XDG_CONFIG_HOME" "$base" >"$hooks/post-session"
 chmod +x "$hooks/post-session"
 loop_pid=$$
 while true; do
   "$HOME/.local/bin/claude-runner-sweep" "$base"
+  "$HOME/.local/bin/claude-runner-ddev-seed" "$DDEV_XDG_CONFIG_HOME"
   started=$(date +%s)
   # A runner starts each session from its own executable, so once an upgrade
   # (brew upgrade claude-code@latest) deletes it, sessions fail with ENOENT.

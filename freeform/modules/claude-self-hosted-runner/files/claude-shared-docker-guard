@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# PreToolUse hook for Bash: ask the user before a command that affects every
+# container on the workspace's one Docker daemon.
+#
+# Runner sessions share that daemon, the ddev-router and ddev-ssh-agent with
+# each other and with the workspace owner. `ddev poweroff` in one session
+# stops the projects and test runs of all the others. The coder-shared-workspace
+# skill already says not to run these unless the user asks; this hook makes
+# the user's approval the thing that lets them through, whatever the
+# permission mode. It asks rather than refuses, because sometimes the user
+# does want one.
+#
+# Commands that do this internally, such as ddev/ddev's `make testpkg`, aren't
+# matched; the skill has them take the workspace-wide flock instead.
+set -uo pipefail
+
+input="$(cat)"
+# Without jq (or with input jq can't parse), check the raw hook input instead
+# of letting the command through.
+if ! cmd="$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)"; then
+  cmd="$input"
+fi
+[ -n "$cmd" ] || exit 0
+
+# One alternative per line, joined below. [^;&|]* keeps a match inside one
+# simple command, so `ddev stop x && ls -a` doesn't look like `ddev stop -a`.
+patterns=(
+  'ddev[[:space:]]+poweroff'
+  'ddev[[:space:]]+stop[^;&|]*[[:space:]](--all|-a)([[:space:]]|$)'
+  'ddev[[:space:]]+clean([[:space:]]|$)'
+  'ddev[[:space:]]+delete[[:space:]]+images'
+  'docker[[:space:]]+(system|volume|image|container|network|builder|buildx[[:space:]]+)[[:space:]]*prune'
+  '\$\([[:space:]]*docker[[:space:]]+(ps|images|volume[[:space:]]+ls|container[[:space:]]+ls)'
+  'docker[[:space:]]+(ps|images|volume[[:space:]]+ls|container[[:space:]]+ls)[^;&|]*\|[[:space:]]*xargs'
+  '(systemctl|service)[^;&|]*[[:space:]]docker'
+  '(pkill|killall)[^;&|]*dockerd'
+)
+pattern="$(IFS='|'; echo "${patterns[*]}")"
+
+if grep -qE "$pattern" <<<"$cmd"; then
+  reason='This command affects every container on the workspace Docker daemon, which other Claude sessions and the workspace owner share. It runs only with your approval.'
+  jq -n --arg reason "$reason" '{
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "ask",
+      permissionDecisionReason: $reason
+    }
+  }'
+fi
+exit 0

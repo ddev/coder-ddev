@@ -75,23 +75,18 @@ every session.
   `ddev poweroff`, `ddev stop --all`, `ddev delete images`,
   `ddev clean`, `docker system prune`, `docker volume prune`,
   `docker rm -f $(docker ps -aq)`, or anything that restarts dockerd.
-  Stop, restart or delete only projects you started.
-- Give your session its own DDEV global directory with
-  [`DDEV_XDG_CONFIG_HOME`](https://docs.ddev.com/en/stable/users/usage/architecture/#global-files),
-  seeded from the workspace's, so your project list and global settings
-  are yours:
-
-  ```bash
-  export DDEV_XDG_CONFIG_HOME=~/tmp/<your session id>/config
-  mkdir -p "$DDEV_XDG_CONFIG_HOME/ddev"
-  cp -r ~/.ddev/global_config.yaml ~/.ddev/commands "$DDEV_XDG_CONFIG_HOME/ddev/"
-  ```
-
-  Shell state does not carry over between your commands, so export the
-  variable in every command that runs `ddev`, including test runs. Keep the
-  router settings copied from `~/.ddev` unchanged: the router and
-  `ddev-ssh-agent` containers are shared by every session. Never edit
-  `~/.ddev/global_config.yaml` itself.
+  Stop, restart or delete only projects you started. A hook asks the user
+  before most of these run; when it does, say why you need it.
+- Your session already has its own DDEV global directory: the runner sets
+  [`DDEV_XDG_CONFIG_HOME`](https://docs.ddev.com/en/stable/users/usage/architecture/#global-files)
+  to `~/.claude-runner/ddev-config/runner-<n>`, and resets it from
+  `~/.ddev` before every session. Your project list and global settings
+  are yours, and a `ddev config global` you run lasts only for this
+  session. Don't unset or change the variable, and don't point it at
+  `~/.ddev`. Keep the router settings unchanged: the router and
+  `ddev-ssh-agent` containers are shared by every session. Never edit or
+  delete `~/.ddev` itself, even if DDEV warns that it is unused; it is the
+  workspace owner's.
 - Project names are still global, because Docker container names are.
   Give throwaway projects names no other session will pick, such as
   `<purpose>-<first 8 characters of your session id>`, and delete them with

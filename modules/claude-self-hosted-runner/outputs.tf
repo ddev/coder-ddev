@@ -59,6 +59,10 @@ output "startup_script" {
         chmod +x ~/.local/bin/claude-session-identity
         echo '${base64encode(file("${path.module}/files/claude-deny-token-commands"))}' | base64 -d > ~/.local/bin/claude-deny-token-commands
         chmod +x ~/.local/bin/claude-deny-token-commands
+        echo '${base64encode(file("${path.module}/files/claude-shared-docker-guard"))}' | base64 -d > ~/.local/bin/claude-shared-docker-guard
+        chmod +x ~/.local/bin/claude-shared-docker-guard
+        echo '${base64encode(file("${path.module}/files/claude-runner-ddev-seed"))}' | base64 -d > ~/.local/bin/claude-runner-ddev-seed
+        chmod +x ~/.local/bin/claude-runner-ddev-seed
         sudo mkdir -p /etc/claude-code/managed-settings.d
         echo '${base64encode(local.managed_settings)}' | base64 -d | sudo tee /etc/claude-code/managed-settings.d/coder-runner.json >/dev/null
         mkcert -install >/dev/null 2>&1 || true
