@@ -14,3 +14,9 @@ variable "app_order" {
   type        = number
   default     = 12
 }
+
+variable "show_parameters" {
+  description = "Whether to expose and enable this Claude integration."
+  type        = bool
+  default     = true
+}
