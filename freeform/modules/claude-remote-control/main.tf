@@ -1,4 +1,5 @@
 data "coder_parameter" "enable_claude_code" {
+  count        = var.show_parameters ? 1 : 0
   name         = "enable_claude_code"
   display_name = "Enable Claude Code remote control"
   description  = <<-EOT
@@ -18,7 +19,10 @@ data "coder_parameter" "enable_claude_code" {
   order     = var.parameter_order
 }
 
+# Coder preview does not reliably re-evaluate chained count conditions. Keep
+# these fields conditional on agent selection, rather than the mode switch.
 data "coder_parameter" "claude_code_skip_permissions" {
+  count        = var.show_parameters ? 1 : 0
   name         = "claude_code_skip_permissions"
   display_name = "Claude Code: skip permission prompts"
   description  = "Pass --dangerously-skip-permissions. Only takes effect when remote control is enabled."
@@ -30,11 +34,10 @@ data "coder_parameter" "claude_code_skip_permissions" {
 }
 
 locals {
-  # Deliberately compared as strings, not tobool(): the blanket coder_parameter
-  # mock in callers' tests defaults every parameter's value to "[]", which
-  # tobool() would reject outright.
-  enabled          = data.coder_parameter.enable_claude_code.value == "true"
-  skip_permissions = data.coder_parameter.claude_code_skip_permissions.value == "true"
+  # The live form can supply booleans; provider values are strings. Invalid mock
+  # defaults and absent conditional parameters safely resolve to false.
+  enabled          = try(tobool(data.coder_parameter.enable_claude_code[0].value), false)
+  skip_permissions = try(tobool(data.coder_parameter.claude_code_skip_permissions[0].value), false)
   extra_flags      = local.skip_permissions ? "--dangerously-skip-permissions" : ""
 
   # `claude` is installed via Homebrew (linuxbrew), which is only on PATH in

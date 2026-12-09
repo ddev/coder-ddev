@@ -13,6 +13,17 @@ on:
         default: false
 
 jobs:
+  codex-helpers:
+    name: Codex helper regressions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Test configuration and connection helpers
+        run: python3 -m unittest discover -s scripts -p 'test_codex_*.py'
+
   validate:
     name: Validate (${{ matrix.template }})
     runs-on: ubuntu-latest
