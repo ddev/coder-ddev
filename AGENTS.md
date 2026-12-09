@@ -320,14 +320,14 @@ follow the organization patterns linked above.
 The `image/Dockerfile` builds the base workspace image:
 
 ### Layer Strategy
-1. **Base packages** - curl, wget, git, vim, sudo, build tools, bash-completion
+1. **Base packages** - curl, wget, git, vim, sudo, build tools, bash-completion, shell utilities (`bc`, `column`, `ss`, `fuser`, `aspell`), and `etckeeper`, which records each later `apt` run as a commit in `/etc/.git`
 2. **User setup** - Rename ubuntu user → coder (UID 1000)
 3. **Scripts copy** - `COPY scripts /home/coder-files` (outside volume mount)
 4. **Python/Node** - Install Python 3, Node.js 24.x LTS
 5. **Global npm tools** - TypeScript
 6. **Docker daemon** - `docker-ce`, `docker-ce-cli`, `containerd`, systemd for Sysbox
-7. **DDEV** - from official apt package (pkg.ddev.com)
-8. **Homebrew (Linuxbrew)** - `bats-core`, `bats-support`, `bats-assert`, `go`, `golangci-lint`
+7. **Terraform and DDEV** - from the official apt repositories (apt.releases.hashicorp.com, pkg.ddev.com)
+8. **Homebrew (Linuxbrew)** - `bats-core`, `bats-support`, `bats-assert`, `go`, `golangci-lint`, `gopls`, `shellcheck`, `actionlint`, `bk` (Buildkite CLI), `yq`
 
 ### Important Build Notes
 - User `coder` gets passwordless sudo: `coder ALL=(ALL) NOPASSWD:ALL`
