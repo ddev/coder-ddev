@@ -6,14 +6,19 @@ FROM ubuntu:24.04
 RUN apt-get update && \
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   apt-transport-https \
+  aspell \
+  aspell-en \
   autojump \
   bash-completion \
+  bc \
+  bsdextrautils \
   build-essential \
   ca-certificates \
   curl \
   default-mysql-client \
   direnv \
   dnsutils \
+  etckeeper \
   file \
   fzf \
   git \
@@ -21,6 +26,7 @@ RUN apt-get update && \
   htop \
   httpie \
   inetutils-ping \
+  iproute2 \
   less \
   locales \
   lsb-release \
@@ -32,6 +38,7 @@ RUN apt-get update && \
   openssh-client \
   passwd \
   postgresql-client \
+  psmisc \
   rsync \
   socat \
   software-properties-common \
@@ -68,7 +75,8 @@ RUN apt-get update && \
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   python3 \
   jq \
-  bzip2 && \
+  bzip2 \
+  yamllint && \
   rm -rf /var/lib/apt/lists/*
 
 # Install Node.js 24.x LTS via NodeSource
@@ -152,6 +160,16 @@ RUN mkdir -p /usr/share/keyrings && \
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cloudflared && \
   rm -rf /var/lib/apt/lists/*
 
+# Install Terraform, for this repo's `make validate`, `make test-templates`
+# and `terraform fmt`
+# https://developer.hashicorp.com/terraform/install#linux
+RUN curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /etc/apt/keyrings/hashicorp.gpg --yes && \
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com noble main" \
+    > /etc/apt/sources.list.d/hashicorp.list && \
+  apt-get update && \
+  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends terraform && \
+  rm -rf /var/lib/apt/lists/*
+
 # Install DDEV using official package installation method
 # https://docs.ddev.com/en/stable/users/install/ddev-installation/#ddev-installation-linux
 USER root
@@ -179,14 +197,17 @@ ENV HOMEBREW_CACHE=/home/linuxbrew/.cache/Homebrew
 USER coder
 RUN /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 RUN mkdir -p "$HOMEBREW_CACHE" && /home/linuxbrew/.linuxbrew/bin/brew install \
+  actionlint \
   bats-core \
   bats-core/bats-core/bats-assert \
   bats-core/bats-core/bats-file \
   bats-core/bats-core/bats-support \
+  buildkite/buildkite/bk@3 \
   claude-code@latest \
   go \
   golangci-lint \
   gopls \
+  shellcheck \
   yq
 
 USER root
@@ -214,5 +235,6 @@ RUN chmod 644 /home/coder-files/WELCOME.txt && \
 USER coder
 RUN ddev --version && \
   docker --version && \
+  terraform version && \
   /home/linuxbrew/.linuxbrew/bin/go version && \
   yq --version
