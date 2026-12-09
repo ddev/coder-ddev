@@ -177,7 +177,7 @@ variable "enable_adminer" {
 resource "coder_agent" "main" {
   arch = "amd64"
   os   = "linux"
-  dir  = "${local.workspace_home}/${data.coder_workspace.me.name}"
+  dir  = local.coding_agent_directory
 
   shutdown_script = <<EOT
     echo "Stopping DDEV"
@@ -448,11 +448,13 @@ module "vscode-web" {
 }
 
 module "claude_remote_control" {
-  source   = "./modules/claude-remote-control"
-  agent_id = coder_agent.main.id
+  show_parameters = contains(local.selected_coding_agents, "claude")
+  source          = "./modules/claude-remote-control"
+  agent_id        = coder_agent.main.id
 }
 
 module "claude_self_hosted_runner" {
+  show_parameters        = contains(local.selected_coding_agents, "claude")
   source                 = "./modules/claude-self-hosted-runner"
   remote_control_enabled = module.claude_remote_control.enabled
 }
@@ -577,7 +579,8 @@ resource "docker_container" "workspace" {
     "ELECTRON_NO_SANDBOX=1",
   ]
 
-  command = ["sh", "-c", coder_agent.main.init_script]
+  # Prepare the home and Codex system defaults before SSH or module scripts can start.
+  command = ["sh", "-c", "sudo chown coder:coder /home/coder && ${local.codex_system_config_command} && ${coder_agent.main.init_script}"]
   restart = "unless-stopped"
 
   security_opts = [
