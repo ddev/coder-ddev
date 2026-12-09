@@ -28,4 +28,4 @@ DDEV Coder Workspaces are cloud development environments hosted at [coder.ddev.c
 
 - New to all of this? Follow [Your first workspace](first-workspace.md).
 - Bringing your own project? Go straight to [Freeform workspaces](../freeform/index.md).
-- Contributing to Drupal? Use the [Drupal quickstart](../drupal/quickstart.md).
+- Contributing to Drupal? Use the [Drupal contribution](../drupal/quickstart.md).

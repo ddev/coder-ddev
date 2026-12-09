@@ -1,84 +1,64 @@
-# Server Setup Guide
+# Server Setup
 
-This guide covers setting up a new Coder server with the DDEV template from scratch. It assumes a fresh Ubuntu 24.04 LTS or higher LTS server. If you need to provision one on Hetzner, follow Step 1 below; otherwise skip to Step 2.
+This guide sets up a Coder server for the coder-ddev templates on a fresh Ubuntu 24.04 LTS (or later LTS) host. It follows the setup of coder.ddev.com and staging-coder.ddev.com, so the hosting provider, DNS provider, monitoring and access policy are examples. Replace `coder.example.com` with your own hostname throughout.
 
 ## Overview
 
-The full stack requires:
+| Step | What | Needed? |
+| --- | --- | --- |
+| [1](#step-1-provision-the-server-hetzner) | Provision a Hetzner dedicated server | Only on bare metal at Hetzner |
+| [2](#step-2-install-docker) | Docker from Docker's apt repository, firewall | Yes |
+| [3](#step-3-set-up-the-registry-mirror) | Pull-through registry mirror | Recommended |
+| [4](#step-4-install-sysbox) | Sysbox, for Docker inside workspaces | Yes |
+| [5](#step-5-install-postgresql) | PostgreSQL for Coder's database | Recommended |
+| [6](#step-6-get-a-tls-certificate) | Wildcard TLS certificate | Yes, unless a reverse proxy terminates TLS |
+| [7](#step-7-install-terraform) | Terraform | Yes |
+| [8](#step-8-install-coder) | Coder server, workspace directory cleanup, GitHub OAuth | Yes |
+| [9](#step-9-push-the-templates) | Push the templates | Yes |
+| [10](#step-10-set-up-the-drupal-core-seed-cache-optional) | Drupal core seed cache | Recommended for `drupal-core` |
+| [11](#step-11-set-up-discord-notifications) | Discord notifications | Optional |
+| [12](#step-12-set-up-icinga2-monitoring) | Icinga2 monitoring | DDEV infrastructure only |
+| [13](#step-13-configure-github-actions-ci) | CI against a staging server | Only for the coder-ddev repository or a fork |
+| [14](#step-14-set-up-workspace-lifecycle-cleanup) | Idle workspace cleanup | Optional |
+| [15](#step-15-restart-workspaces-after-a-host-reboot) | Restart workspaces after a reboot | Recommended |
 
-1. Provisioning the server (Hetzner) — if starting from bare metal; skip if you already have a fresh Ubuntu 24.04 LTS or higher LTS install
-2. Docker (non-snap) — for running workspace containers
-3. Registry mirror — pull-through cache to speed up workspace starts and avoid Docker Hub rate limits
-4. Sysbox — for safe nested Docker inside workspaces
-5. PostgreSQL — for Coder's database (required for multi-server HA)
-6. TLS certificate — via Let's Encrypt DNS challenge
-7. Terraform — required before installing Coder (workaround for a Coder install bug)
-8. Coder server — the control plane
-9. This template — deployed to Coder
+If you already run Coder, you need Steps 2, 4 and 9 and the [workspace directory cleanup](#allow-coder-to-delete-workspace-directories) from Step 8.
 
----
+## Step 1: Provision the server (Hetzner)
 
-## Step 1: Provision the Server (Hetzner)
+Skip this step if you already have a clean Ubuntu 24.04 LTS install. The example matches `staging-coder.ddev.com` (Intel i7-6700, 64 GB RAM, 2 × 512 GB NVMe) and works unchanged on larger hardware.
 
-This section covers provisioning a fresh Ubuntu 24.04 LTS server on a Hetzner dedicated host. Skip it if you already have a clean Ubuntu 24.04 LTS or higher LTS install. The example matches the layout used for `staging-coder.ddev.com` (Intel i7-6700, 64 GB RAM, 2 × 512 GB NVMe), and scales unchanged to larger production hardware.
-
-The recommended layout uses LVM on the system disk and a plain ext4 partition on the second disk:
+The layout uses LVM on the system disk and a plain ext4 partition on the second disk:
 
 | Mount | Source | Size (476 GiB disks) | Purpose |
 | --- | --- | --- | --- |
 | `/boot` | `/dev/nvme0n1p1` | 1 G | kernel and bootloader |
 | `/` | `vg0/root` | 40 G | root filesystem |
 | `/var` | `vg0/var` | 30 G | logs and packages |
-| `/data` | `vg0/data` | rest of disk 1 (~400 G) | Docker data root (Step 2) |
-| `/coder-workspaces` | `/dev/nvme1n1p1` | all of disk 2 (~470 G) | workspace files |
+| `/data` | `vg0/data` | rest of disk 1 (~400 G) | Docker and containerd data (Step 2) |
+| `/coder-workspaces` | `/dev/nvme1n1p1` | all of disk 2 (~470 G) | workspace home directories |
 
-LVM means any of `root`, `var`, or `data` can be grown later with `lvextend -r`. Sizes above are deliberately generous for staging and scale up automatically on prod-sized disks because `data` claims the rest of the volume group.
+With LVM you can grow `root`, `var` or `data` later with `lvextend -r`. Because `data` takes the rest of the volume group, it grows with the disk.
 
 !!! note "Software RAID"
-    This guide uses `SWRAID 0` (no RAID) because the staging server has mismatched-purpose disks. For production with two matched disks, change to `SWRAID 1` with `SWRAIDLEVEL 1` and adjust the `PART` lines per Hetzner's installimage docs. RAID-1 across the system disk is recommended for prod; the second disk holding workspace files can be left out of the array if you intend to grow it independently.
+    This guide uses `SWRAID 0` (no RAID) because the two disks have different jobs. With two matched disks in production, use `SWRAID 1` with `SWRAIDLEVEL 1` and adjust the `PART` lines as described in Hetzner's installimage documentation. RAID 1 on the system disk is a good idea; you can leave the workspace disk out of the array if you want to grow it separately.
 
 !!! note "Boot mode"
-    Hetzner servers default to Legacy/BIOS boot, and Hetzner Robot does not expose a UEFI toggle when activating the rescue system. Switching to UEFI requires firmware-level access via vKVM or a support ticket. For most installs Legacy/BIOS is fine; this guide assumes it. If you do switch to UEFI, add `PART /boot/efi esp 256M` as the first partition.
+    Hetzner servers boot in Legacy/BIOS mode, and Hetzner Robot has no UEFI switch when you activate the rescue system. Switching to UEFI needs vKVM access or a support ticket. This guide assumes Legacy/BIOS. If you switch to UEFI, add `PART /boot/efi esp 256M` as the first partition.
 
 ### Activate the rescue system
 
-In [Hetzner Robot](https://robot.hetzner.com), go to your server → **Rescue** tab. Select **Linux**, leave the public key empty (you'll log in with the password Robot emails you), keyboard `us`, and click **Activate rescue system**. Then trigger a hardware reset from the **Reset** tab. After ~60 seconds, SSH in:
+In [Hetzner Robot](https://robot.hetzner.com), open your server's **Rescue** tab. Select **Linux**, leave the public key empty (you log in with the password Robot emails you), keyboard `us`, and click **Activate rescue system**. Then trigger a hardware reset from the **Reset** tab. After about a minute, SSH in:
 
 ```bash
 ssh root@YOUR_SERVER_IP
 ```
 
-Confirm the rescue has come up by checking the banner — it should report your hardware and "Rescue System (via Legacy/CSM) up since…".
-
-### Prepare the second-disk setup script
-
-The Hetzner installer (`installimage`) only partitions the first drive when `SWRAID 0` is set. The second disk is set up after the first reboot. Stage the script in the rescue system now so it's ready to copy after install:
-
-```bash
-cat > /root/setup-disk2.sh <<'EOF'
-#!/bin/bash
-set -euo pipefail
-
-DEV=/dev/nvme1n1
-parted -s "$DEV" mklabel gpt mkpart primary ext4 1MiB 100%
-
-udevadm settle
-PART="${DEV}p1"
-
-mkfs.ext4 -L coder-workspaces "$PART"
-mkdir -p /coder-workspaces
-
-UUID=$(blkid -s UUID -o value "$PART")
-echo "UUID=$UUID  /coder-workspaces  ext4  defaults,nofail  0 2" >> /etc/fstab
-EOF
-chmod +x /root/setup-disk2.sh
-```
-
-`nofail` ensures a future flaky disk doesn't drop the server into emergency mode on boot.
+The login banner shows your hardware and "Rescue System (via Legacy/CSM) up since…".
 
 ### Write the installimage config file
 
-`installimage` has an interactive `mcedit`-based editor, but pasting through SSH into it mangles whitespace and silently breaks the config. Skip the editor and feed `installimage` a config file with `-a -c`. Write it as a heredoc:
+`installimage` has an interactive `mcedit` editor, but pasting into it over SSH mangles whitespace and breaks the config without telling you. Write the config to a file instead and pass it with `-a -c`:
 
 ```bash
 cat > /tmp/install.conf <<'EOF'
@@ -101,12 +81,13 @@ SSHKEYS_URL https://github.com/YOUR_GITHUB_USERNAME.keys
 EOF
 ```
 
-Replace `staging-coder.ddev.com` with your hostname and `YOUR_GITHUB_USERNAME` with the GitHub account whose public keys should be installed on the new server.
+Replace `staging-coder.ddev.com` with your hostname and `YOUR_GITHUB_USERNAME` with the GitHub account whose public keys should be installed.
 
-> **Hostname note:** The Coder server's hostname must not collide with the wildcard subdomain reserved for workspace app routing. `*.coder.ddev.com` is used for workspaces, so the Coder server itself is `coder.ddev.com` and a parallel staging server lives at `staging-coder.ddev.com` (with `*.staging-coder.ddev.com` for its workspaces).
+!!! note "Choosing the hostname"
+    The Coder server's hostname must not fall under the wildcard used for workspace app URLs. coder.ddev.com serves workspace apps on `*.coder.ddev.com`, so the server is `coder.ddev.com`, and the staging server is `staging-coder.ddev.com` with `*.staging-coder.ddev.com` for its workspaces.
 
 !!! warning "Check which drive is which before you set `DRIVE1` and `DRIVE2`"
-    installimage wipes every drive listed in `DRIVE` lines. NVMe device names follow the order the kernel finds the drives, so they can change between boots and after Hetzner replaces a drive. Identify each drive by model, size, serial and existing filesystem:
+    installimage wipes every drive listed in a `DRIVE` line. NVMe device names follow the order in which the kernel finds the drives, so they can change between boots and after Hetzner replaces a drive. Identify each drive by model, size, serial and existing filesystem:
 
     ```bash
     lsblk -o NAME,SIZE,FSTYPE,MODEL,SERIAL
@@ -115,13 +96,11 @@ Replace `staging-coder.ddev.com` with your hostname and `YOUR_GITHUB_USERNAME` w
 
     When you reinstall a server whose workspace drive must survive, such as after a failed system drive, list only the system drive as `DRIVE1`. Remove the `DRIVE2` line, skip the second-disk setup below, and mount the existing drive by UUID instead.
 
-Verify the IMAGE filename actually exists in the rescue, since it changes occasionally:
+The image filename changes from time to time. Check that it exists in the rescue system, and fix `/tmp/install.conf` if it doesn't match:
 
 ```bash
 ls /root/.oldroot/nfs/install/../images/ | grep -i ubuntu-2404
 ```
-
-If the filename in `/tmp/install.conf` doesn't match, edit it before continuing.
 
 ### Run installimage
 
@@ -129,9 +108,7 @@ If the filename in `/tmp/install.conf` doesn't match, edit it before continuing.
 installimage -a -c /tmp/install.conf
 ```
 
-`-a` skips the interactive editor; `-c` reads the config from the given file. installimage runs a syntax check and does not ask for confirmation. It waits 20 seconds, during which Ctrl-C aborts, then wipes the listed drives, partitions, installs Ubuntu, configures grub, and applies your `SSHKEYS_URL`. The whole process takes 3–6 minutes.
-
-When it finishes, reboot:
+`-a` skips the editor and `-c` reads the config file. installimage checks the syntax and doesn't ask for confirmation: it waits 20 seconds, during which Ctrl-C aborts, then wipes the listed drives, partitions them, installs Ubuntu, configures grub and installs the keys from `SSHKEYS_URL`. This takes 3–6 minutes. Then reboot:
 
 ```bash
 reboot
@@ -139,14 +116,14 @@ reboot
 
 ### First login and second-disk setup
 
-Wait ~60 seconds for the new system to boot. The rescue's SSH host key changes after install; clear the old entry and log in with your GitHub keys:
+Wait about a minute for the new system to boot. Its SSH host key differs from the rescue system's, so remove the old entry and log in with your GitHub key:
 
 ```bash
 ssh-keygen -R YOUR_SERVER_IP
 ssh root@YOUR_SERVER_IP
 ```
 
-The second disk is now bare. Some installimage versions advertise a `POST_INSTALL` hook that runs scripts inside the freshly installed system, but it fails silently and is unreliable — set up the second disk by hand. Re-create the same script we staged in rescue, or paste these commands directly:
+installimage only partitions the first drive when `SWRAID 0` is set, so the second disk is still blank. Some installimage versions offer a `POST_INSTALL` hook for this, but it fails silently; set up the disk by hand:
 
 ```bash
 sudo parted -s /dev/nvme1n1 mklabel gpt mkpart primary ext4 1MiB 100%
@@ -158,6 +135,8 @@ echo "UUID=$UUID  /coder-workspaces  ext4  defaults,nofail  0 2" | sudo tee -a /
 sudo mount -a
 ```
 
+`nofail` keeps a failing disk from dropping the server into emergency mode at boot.
+
 ### Verify
 
 ```bash
@@ -166,22 +145,18 @@ df -h
 lsblk
 ```
 
-You should see all five mounts (`/boot`, `/`, `/var`, `/data`, `/coder-workspaces`) sized as designed, and `lsblk` should show LVM logical volumes on `nvme0n1` plus a single ext4 partition on `nvme1n1`.
-
-The server is now a clean Ubuntu 24.04 LTS host ready for the rest of this guide. Proceed to Step 2 (Install Docker).
-
----
+`df -h` shows the five mounts (`/boot`, `/`, `/var`, `/data`, `/coder-workspaces`) at the sizes above, and `lsblk` shows LVM logical volumes on `nvme0n1` and one ext4 partition on `nvme1n1`.
 
 ## Step 2: Install Docker
 
-Docker must be installed from the official apt repository, **not** via snap (Sysbox requires the non-snap version).
+Install Docker from Docker's apt repository. Sysbox doesn't work with the snap package.
 
 ```bash
-# Install prerequisites
+# Prerequisites
 sudo apt-get update
 sudo apt-get install -y ca-certificates curl
 
-# Add Docker's GPG key and apt repo (DEB822 format)
+# Docker's GPG key and apt repository (DEB822 format)
 sudo install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg | \
   sudo tee /etc/apt/keyrings/docker.asc > /dev/null
@@ -195,10 +170,11 @@ printf "Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\n
 sudo apt-get update
 sudo apt-get install -y docker-ce docker-ce-cli containerd.io
 
-# Configure Docker to use /data as its data root.
-# Sysbox 0.6.x cannot run containers that have a time namespace, which Docker 29
-# adds by default; without "time-namespaces": false, workspaces fail with
+# Keep Docker's data under /data.
+# Docker 29 gives containers a time namespace by default, which Sysbox 0.6.x
+# can't run: workspaces fail with
 # 'OCI runtime create failed: namespace {"time" ""} does not exist'.
+# coder.ddev.com keeps "time-namespaces": false with Sysbox 0.7.1 as well.
 sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 {
   "data-root": "/data/docker",
@@ -208,29 +184,35 @@ sudo tee /etc/docker/daemon.json > /dev/null <<'EOF'
 }
 EOF
 
-# Configure containerd to use /data as well.
-# containerd runs as a separate daemon from Docker and has its own data root
-# (default: /var/lib/containerd). Without this, /var fills up with image snapshots.
+# containerd is a separate daemon with its own data root (/var/lib/containerd).
+# Move it to /data too, or image snapshots fill /var.
 sudo mkdir -p /etc/containerd
 containerd config default | sudo tee /etc/containerd/config.toml > /dev/null
 sudo sed -i 's|^root = .*|root = "/data/containerd"|' /etc/containerd/config.toml
 
+# The package already started both daemons; restart them to apply the config
+sudo systemctl enable containerd docker
+sudo systemctl restart containerd docker
+
 # Verify
 docker --version
-sudo systemctl enable --now containerd
-sudo systemctl enable --now docker
+docker info --format '{{.DockerRootDir}}'   # /data/docker
 ```
+
+If you don't use a separate `/data` volume, drop the `data-root` line and the containerd `sed`, but keep the `time-namespaces` setting.
+
+coder.ddev.com's `daemon.json` also sets `"bip": "172.20.0.1/16"` and `"default-address-pools": [{"base": "172.25.0.0/16", "size": 24}]`. Add settings like these if Docker's default address ranges overlap networks your server needs to reach.
 
 ### Configure the firewall
 
-Enable UFW and open the ports needed by Coder and the registry mirror. Port 5665 is for the Icinga2 monitoring agent and should be restricted to the monitoring server's IP. Port 5000 is the registry mirror (Step 3), which only this host's workspaces need, so it allows only Docker's addresses:
+Enable UFW and open the ports for SSH, Coder and the registry mirror. Port 5000 is the registry mirror (Step 3); only this host's workspaces need it, so the rule allows only Docker's address range. coder.ddev.com also opens port 5665 to its Icinga2 monitoring server (Step 12); leave that rule out if you don't use Icinga2.
 
 ```bash
 sudo ufw allow 22
 sudo ufw allow 80
 sudo ufw allow 443
 sudo ufw allow from 172.16.0.0/12 to any port 5000 proto tcp comment 'registry mirror: workspaces only'
-sudo ufw allow from 45.79.99.253 to any port 5665/tcp
+sudo ufw allow from 45.79.99.253 to any port 5665/tcp   # monitor.ddev.com
 sudo ufw enable
 sudo ufw status
 ```
@@ -252,34 +234,17 @@ To                         Action      From
 22 (v6)                    ALLOW       Anywhere (v6)
 ```
 
----
+## Step 3: Set up the registry mirror
 
-## Step 3: Set Up the Registry Mirror
+A pull-through registry mirror caches Docker Hub images on the host. Workspaces pull DDEV's images from it instead of Docker Hub, which makes first starts faster and avoids Docker Hub rate limits.
 
-A pull-through registry mirror caches Docker Hub images locally, so workspace startups pull images from the host rather than Docker Hub. This dramatically speeds up first-start time and avoids Docker Hub rate limits.
+The templates find the mirror themselves. When each workspace starts, its startup script:
 
-The workspace image no longer hardcodes any mirror host. The startup script now uses this strategy:
+1. Uses the `docker_registry_mirror` template variable, if set.
+2. Otherwise tries `http://<coder-host>:5000`, where `<coder-host>` comes from the agent's URL (`CODER_AGENT_URL`), and uses it if `GET /v2/` answers.
+3. Otherwise runs without a mirror.
 
-1. If `docker_registry_mirror` is explicitly set, use it.
-2. Otherwise, try `http://<coder-host>:5000` (derived from `CODER_AGENT_URL`) and use it only if `GET /v2/` is reachable.
-3. If no reachable mirror is found, continue without a mirror.
-
-This means `staging-coder.ddev.com` and `coder.ddev.com` work automatically when their local registry mirror is running.
-
-Optional override (for nonstandard host/port, or to force a specific mirror) can still be set on the provisioner host:
-
-```bash
-sudo tee /etc/systemd/system/coder-provisioner.service.d/10-registry-mirror.conf > /dev/null <<'EOF'
-[Service]
-Environment=TF_VAR_docker_registry_mirror=http://coder.ddev.com:5000
-EOF
-
-sudo systemctl daemon-reload
-sudo systemctl restart coder-provisioner
-```
-
-Replace `http://coder.ddev.com:5000` with your preferred mirror address when needed.
-If your install uses a different provisioner service name, apply the same `TF_VAR_docker_registry_mirror=...` environment variable to that service instead.
+So a mirror on port 5000 of the Coder host needs no template configuration. To use a mirror elsewhere, push the templates with `--variable docker_registry_mirror=http://mirror.example.com:5000`; see [Template variables](overview.md#template-variables).
 
 ### Create directories and config
 
@@ -313,7 +278,7 @@ Add a matching `ufw allow from <subnet> to any port 5000 proto tcp` rule for any
 
 Keep the mirror off the public internet. Otherwise anyone can pull images through it, which uses the host's bandwidth and fills the disk it shares with Coder and the workspaces.
 
-The systemd unit below runs the mirror with `--network host`, so UFW controls port 5000. An older unit that publishes the port with `-p 0.0.0.0:5000:5000` bypasses UFW, because Docker's rules for a published port take effect first. To fix such a unit, replace that line with `--network host`, then run `sudo systemctl daemon-reload` and `sudo systemctl restart registry-mirror`.
+The systemd unit below runs the mirror with `--network host`, so UFW controls port 5000. A unit that publishes the port with `-p 0.0.0.0:5000:5000` bypasses UFW, because Docker's rules for a published port take effect first. To fix such a unit, replace that line with `--network host`, then run `sudo systemctl daemon-reload` and `sudo systemctl restart registry-mirror`.
 
 ### Create a systemd unit
 
@@ -360,51 +325,47 @@ sudo systemctl status registry-mirror
 ### Verify
 
 ```bash
-# Should return an empty repository list (not a connection error)
+# Returns a repository list (empty at first), not a connection error
 curl http://localhost:5000/v2/_catalog
 ```
 
----
-
 ## Step 4: Install Sysbox
 
-Sysbox provides secure Docker-in-Docker without `--privileged`. It has no apt repository — install via `.deb` package.
+Sysbox lets each workspace run its own Docker daemon without `--privileged`. It has no apt repository; install the `.deb` package.
 
 ```bash
-# Install prerequisite
+# Prerequisite
 sudo apt-get install -y jq
 
-# Download package (check https://github.com/nestybox/sysbox/releases for latest)
-SYSBOX_VERSION=0.6.7
-wget https://downloads.nestybox.com/sysbox/releases/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb
+# Download the package (check https://github.com/nestybox/sysbox/releases for the latest version)
+SYSBOX_VERSION=0.7.1
+wget https://github.com/nestybox/sysbox/releases/download/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb
 
-# The Sysbox installer restarts Docker — stop any running containers first
+# The installer restarts Docker; stop running containers first
 sudo systemctl stop registry-mirror
 
-# Install (this will restart Docker)
-sudo apt-get install -y ./sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb
+# Install
+sudo apt-get install -y ./sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb
 
-# Restart the registry mirror
+# Start the registry mirror again
 sudo systemctl start registry-mirror
 
 # Verify
 sysbox-runc --version
 sudo systemctl status sysbox -n20
+docker info | grep -i runtimes   # lists sysbox-runc
 ```
 
-See [Sysbox install docs](https://github.com/nestybox/sysbox/blob/master/docs/user-guide/install-package.md) for details.
-
----
+See the [Sysbox installation guide](https://github.com/nestybox/sysbox/blob/master/docs/user-guide/install-package.md) for details.
 
 ## Step 5: Install PostgreSQL
 
-Coder ships with a built-in SQLite database that works fine for a single server. PostgreSQL is needed if you ever want to run multiple Coder server replicas (for redundancy or handling larger user load) — and migrating later is painful, so it's worth setting up now.
+Without `CODER_PG_CONNECTION_URL`, Coder runs a built-in PostgreSQL, which is fine for a single server. An external PostgreSQL is needed to run more than one Coder server replica, and moving to one later is work, so set it up now.
 
 ```bash
-# Install PostgreSQL (Ubuntu ships a current version in its default repos)
+# Ubuntu's default repositories have a current version
 sudo apt-get install -y postgresql
 
-# Verify it's running
 sudo systemctl enable --now postgresql
 sudo systemctl status postgresql
 ```
@@ -418,7 +379,7 @@ CREATE DATABASE coder OWNER coder;
 EOF
 ```
 
-Replace `strongpasswordhere` with a strong password and record it — you'll need it in the Coder config.
+Replace `strongpasswordhere` with a strong password and keep it; Coder's configuration needs it in Step 8.
 
 ### Verify the connection
 
@@ -427,13 +388,11 @@ psql -U coder -h localhost -d coder -c '\conninfo'
 # Enter the password when prompted
 ```
 
-If this fails with a peer authentication error, confirm `/etc/postgresql/*/main/pg_hba.conf` has a `md5` or `scram-sha-256` entry for local TCP connections (the default Ubuntu config should allow this for `localhost`).
+If this fails with a peer authentication error, check that `/etc/postgresql/*/main/pg_hba.conf` has an `md5` or `scram-sha-256` entry for TCP connections from `localhost`. Ubuntu's default configuration has one.
 
----
+## Step 6: Get a TLS certificate
 
-## Step 6: Get a TLS Certificate
-
-Coder has no built-in Let's Encrypt support — it reads certificate files directly. Obtain the certificate before configuring Coder. The DNS-01 challenge is the recommended approach because it works without opening port 80, supports wildcard certificates, and works even if your server isn't yet reachable on its final DNS name.
+Coder has no built-in Let's Encrypt support; it reads certificate files. Get the certificate before you configure Coder. Use the DNS-01 challenge: it's the only challenge that issues wildcard certificates, it doesn't need port 80, and it works before DNS points at the new server.
 
 ### Install certbot and a DNS provider plugin
 
@@ -444,7 +403,7 @@ sudo apt-get install -y certbot
 Then install the plugin for your DNS provider. Common providers:
 
 | Provider | Package |
-|---|---|
+| --- | --- |
 | Cloudflare | `python3-certbot-dns-cloudflare` |
 | AWS Route 53 | `python3-certbot-dns-route53` |
 | DigitalOcean | `python3-certbot-dns-digitalocean` |
@@ -455,11 +414,11 @@ Then install the plugin for your DNS provider. Common providers:
 sudo apt-get install -y python3-certbot-dns-cloudflare
 ```
 
-See [certbot's DNS plugin list](https://eff-certbot.readthedocs.io/en/stable/using.html#dns-plugins) for all supported providers.
+See [certbot's DNS plugin list](https://eff-certbot.readthedocs.io/en/stable/using.html#dns-plugins) for the others.
 
 ### Create the provider credentials file
 
-Each plugin needs API credentials. Example for Cloudflare:
+Each plugin needs API credentials. For Cloudflare, create an API token with **Zone / DNS / Edit** permission for the one zone (not a Global API Key), then:
 
 ```bash
 sudo mkdir -p /etc/letsencrypt/secrets
@@ -470,89 +429,72 @@ EOF
 sudo chmod 600 /etc/letsencrypt/secrets/cloudflare.ini
 ```
 
-Create a Cloudflare API token scoped to **Zone / DNS / Edit** for the specific zone only (not a Global API Key).
-
 ### Request the certificate
 
-The cert must cover both the base domain and the wildcard — the wildcard is required for workspace app subdomain routing (e.g. `ddev-web--myworkspace--rfay.coder.ddev.com`). DNS-01 is the only challenge type that supports wildcards.
+The certificate must cover the base domain and the wildcard. The wildcard is for workspace app URLs such as `ddev-web--myworkspace--rfay.coder.example.com`.
 
 ```bash
 sudo certbot certonly \
   --dns-cloudflare \
   --dns-cloudflare-credentials /etc/letsencrypt/secrets/cloudflare.ini \
-  -d coder.ddev.com \
-  -d '*.coder.ddev.com' \
-  --email accounts@ddev.com \
+  -d coder.example.com \
+  -d '*.coder.example.com' \
+  --email you@example.com \
   --agree-tos \
   --non-interactive
 ```
 
-Replace `--dns-cloudflare` and `--dns-cloudflare-credentials` with the flag and credentials file for your provider. Replace `coder.ddev.com` with your actual hostname.
+For another DNS provider, replace `--dns-cloudflare` and `--dns-cloudflare-credentials` with that plugin's options. Certbot stores the certificate in `/etc/letsencrypt/live/coder.example.com/`.
 
-Certbot stores certificates in `/etc/letsencrypt/live/coder.ddev.com/`.
+If you already have a certificate for only `coder.example.com`, run the same command with `--expand` added. The paths stay the same, so Coder's configuration doesn't change.
 
-**If you already have a cert for just `coder.ddev.com`**, expand it in place with `--expand` (paths remain the same, no Coder config change needed):
+### Set up renewal with a Coder restart
 
-```bash
-sudo certbot certonly \
-  --dns-cloudflare \
-  --dns-cloudflare-credentials /etc/letsencrypt/secrets/cloudflare.ini \
-  -d coder.ddev.com \
-  -d '*.coder.ddev.com' \
-  --email accounts@ddev.com \
-  --agree-tos \
-  --non-interactive \
-  --expand
-```
-
-### Set up renewal with Coder restart
-
-Certbot installs a systemd timer for automatic renewal. Add a deploy hook that fixes certificate permissions and restarts Coder after each renewal.
+Certbot installs a systemd timer that renews the certificate. Add a deploy hook that fixes the certificate permissions and restarts Coder after each renewal. Replace `coder.example.com` in the paths:
 
 ```bash
 sudo tee /etc/letsencrypt/renewal-hooks/deploy/restart-coder.sh > /dev/null <<'EOF'
 #!/bin/bash
-# The live/ directory contains symlinks into archive/ — permissions must
-# be set on the archive files and all parent directories.
+# live/ holds symlinks into archive/, so set permissions on the archive
+# files and on every parent directory.
 chmod 0755 /etc/letsencrypt/live
 chmod 0755 /etc/letsencrypt/archive
-chmod 0755 /etc/letsencrypt/live/coder.ddev.com
-chmod 0755 /etc/letsencrypt/archive/coder.ddev.com
-# Public cert files: world-readable
-chmod 0644 /etc/letsencrypt/archive/coder.ddev.com/fullchain*.pem
-chmod 0644 /etc/letsencrypt/archive/coder.ddev.com/chain*.pem
-chmod 0644 /etc/letsencrypt/archive/coder.ddev.com/cert*.pem
-# Private key: readable by coder group only
-chmod 0640 /etc/letsencrypt/archive/coder.ddev.com/privkey*.pem
-chgrp coder /etc/letsencrypt/archive/coder.ddev.com/privkey*.pem
-# Restart Coder to pick up renewed cert
+chmod 0755 /etc/letsencrypt/live/coder.example.com
+chmod 0755 /etc/letsencrypt/archive/coder.example.com
+# Public certificate files: world-readable
+chmod 0644 /etc/letsencrypt/archive/coder.example.com/fullchain*.pem
+chmod 0644 /etc/letsencrypt/archive/coder.example.com/chain*.pem
+chmod 0644 /etc/letsencrypt/archive/coder.example.com/cert*.pem
+# Private key: readable by the coder group only
+chmod 0640 /etc/letsencrypt/archive/coder.example.com/privkey*.pem
+chgrp coder /etc/letsencrypt/archive/coder.example.com/privkey*.pem
+# Restart Coder to load the renewed certificate
 systemctl restart coder
 EOF
 sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/restart-coder.sh
 ```
 
-> **Note:** The hook uses `chgrp coder`, which requires the `coder` system group to exist. That group is created when Coder is installed in Step 8. Run the hook and test renewal **after** completing Step 8 — see the "Fix cert permissions and test renewal" subsection there.
+!!! note
+    The hook runs `chgrp coder`, so it needs the `coder` group, which the Coder package creates in Step 8. Run the hook and test renewal after Step 8, as described in [Fix certificate permissions and test renewal](#fix-certificate-permissions-and-test-renewal).
 
-### DNS note
+### Moving an existing DNS name
 
-If you're migrating an existing DNS name (e.g., `coder.ddev.com`) from another server, simply update the A record to point at the new server's IP once it is ready. The DNS-01 challenge succeeds regardless of which IP the A record points to, so you can get the certificate before the cutover.
-
----
+If you're moving an existing name to the new server, update its A record (and the wildcard's) once the server is ready. DNS-01 doesn't depend on where the A record points, so you can get the certificate before the cutover.
 
 ## Step 7: Install Terraform
 
-Coder attempts to install Terraform automatically on first boot, but this fails due to a bug ([coder/coder#24578](https://github.com/coder/coder/issues/24578)). Install Terraform manually beforehand to work around it.
+Coder tries to install Terraform on first start, but that fails because of a bug ([coder/coder#24578](https://github.com/coder/coder/issues/24578)). Install Terraform first.
 
 ```bash
-# Install prerequisites
+# Prerequisites
 sudo apt-get update && sudo apt-get install -y gnupg software-properties-common
 
-# Add HashiCorp's GPG key
+# HashiCorp's GPG key
 wget -O- https://apt.releases.hashicorp.com/gpg | \
   gpg --dearmor | \
   sudo tee /usr/share/keyrings/hashicorp-archive-keyring.gpg > /dev/null
 
-# Add the official HashiCorp apt repository
+# HashiCorp's apt repository
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] \
   https://apt.releases.hashicorp.com \
   $(grep -oP '(?<=UBUNTU_CODENAME=).*' /etc/os-release || lsb_release -cs) main" | \
@@ -566,13 +508,11 @@ sudo apt-get install -y terraform
 terraform --version
 ```
 
----
-
 ## Step 8: Install Coder
 
-### Install the binary
+### Install the package
 
-Download and install the latest release directly from GitHub. The `install.sh` convenience script exists but has had version-resolution failures — the direct `.deb` approach is more reliable:
+Install the latest release's `.deb` from GitHub. The `install.sh` script has failed to resolve the version at times; the `.deb` is more reliable:
 
 ```bash
 CODER_VERSION=$(curl -fsSL "https://api.github.com/repos/coder/coder/releases/latest" | \
@@ -582,7 +522,7 @@ curl -fsSL -o /tmp/coder.deb \
 sudo apt-get install -y /tmp/coder.deb
 ```
 
-This installs the `coder` binary and a systemd service unit.
+This installs the `coder` binary, a `coder` system user and group, and the `coder` systemd service.
 
 ### Configure the service
 
@@ -592,12 +532,12 @@ Edit `/etc/coder.d/coder.env`:
 sudo vim /etc/coder.d/coder.env
 ```
 
-#### Listening on port 443 (recommended for production)
+#### Serve HTTPS on port 443
 
-Coder terminates TLS itself — no reverse proxy needed. Replace `coder.example.com` with your actual hostname throughout:
+Coder terminates TLS itself, so you don't need a reverse proxy:
 
 ```bash
-# Externally-reachable URL — replace with your hostname
+# Externally reachable URL
 CODER_ACCESS_URL=https://coder.example.com
 
 # Serve HTTPS directly on port 443
@@ -610,193 +550,163 @@ CODER_TLS_KEY_FILE=/etc/letsencrypt/live/coder.example.com/privkey.pem
 CODER_HTTP_ADDRESS=0.0.0.0:80
 CODER_REDIRECT_TO_ACCESS_URL=true
 
-# Wildcard domain for workspace app subdomain routing (requires *.coder.example.com DNS + cert)
+# Wildcard domain for workspace app URLs (needs *.coder.example.com in DNS and in the certificate)
 CODER_WILDCARD_ACCESS_URL=*.coder.example.com
 
-# PostgreSQL connection (set up in Step 5) — replace the password
+# PostgreSQL from Step 5; replace the password
 CODER_PG_CONNECTION_URL=postgresql://coder:strongpasswordhere@localhost/coder?sslmode=disable
 
-# Telemetry — disable if you prefer not to send usage data to Coder
+# Don't send usage data to Coder
 CODER_TELEMETRY_ENABLE=false
 ```
 
-#### Alternative: plain HTTP or non-standard port
+#### Alternative: behind a reverse proxy
 
-If you're running behind a reverse proxy (nginx, Caddy) that handles TLS, or just testing on a LAN:
+If a reverse proxy such as nginx or Caddy terminates TLS, or you're testing on a LAN, Coder can serve plain HTTP:
 
 ```bash
 CODER_ACCESS_URL=http://coder.example.com:3000
 CODER_HTTP_ADDRESS=0.0.0.0:3000
-# No TLS variables needed; your proxy handles termination
 ```
 
-### Start and enable Coder
+You still need `CODER_WILDCARD_ACCESS_URL` and a wildcard DNS record for workspace app URLs.
+
+### Start Coder
 
 ```bash
 sudo systemctl enable --now coder
 sudo systemctl status coder
-```
-
-View logs:
-
-```bash
 journalctl -u coder -f
 ```
 
 ### Allow Coder to delete workspace directories
 
-When a workspace is deleted, a Terraform destroy-time provisioner calls a wrapper script to remove the workspace's host directory. The Coder service runs as the `coder` system user (UID 999) and needs root to delete entries from `/coder-workspaces/` (owned by root).
-
-The Coder systemd service sets `NoNewPrivileges`, which blocks sudo. Override that, install the wrapper, and configure sudoers:
+Each workspace's home directory is a host directory, `/coder-workspaces/<owner>-<workspace>`. When a workspace is deleted, a Terraform destroy-time provisioner runs `sudo /usr/local/bin/coder-delete-workspace-dir` to remove it. Coder runs as the unprivileged `coder` user, and the systemd unit sets `NoNewPrivileges`, which blocks `sudo`. Override that, install the script from this repository, and allow `coder` to run only that script as root:
 
 ```bash
-# Allow the coder service to use sudo (needed for workspace directory cleanup)
+# Clone this repository; the later steps use it too
+git clone https://github.com/ddev/coder-ddev ~/workspace/coder-ddev
+REPO=~/workspace/coder-ddev
+
+# Allow the coder service to use sudo
 sudo mkdir -p /etc/systemd/system/coder.service.d/
 printf '[Service]\nNoNewPrivileges=no\nCapabilityBoundingSet=CAP_SYSLOG CAP_IPC_LOCK CAP_NET_BIND_SERVICE CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE CAP_DAC_OVERRIDE\n' \
   | sudo tee /etc/systemd/system/coder.service.d/allow-privileges.conf
-sudo systemctl daemon-reload && sudo systemctl restart coder
+sudo systemctl daemon-reload
+sudo systemctl restart coder
 
-# Install the wrapper script
-sudo install -m 755 scripts/coder-delete-workspace-dir.sh /usr/local/bin/coder-delete-workspace-dir
+# Install the script
+sudo install -m 755 $REPO/scripts/coder-delete-workspace-dir.sh /usr/local/bin/coder-delete-workspace-dir
 
-# Grant coder user sudo access to only that script (runs as root)
+# Let the coder user run only that script as root
 echo 'coder ALL=(root) NOPASSWD: /usr/local/bin/coder-delete-workspace-dir' \
   | sudo tee /etc/sudoers.d/coder-workspace-cleanup
 sudo chmod 0440 /etc/sudoers.d/coder-workspace-cleanup
 sudo visudo -c
 ```
 
-The wrapper validates that the argument matches exactly `/coder-workspaces/<alphanumeric-name>` before deleting, preventing path traversal even though the script runs as root.
+The script deletes only a path of the form `/coder-workspaces/<name>`, where the name contains only letters, digits, `-` and `_`, so it can't be used to delete anything else.
 
-Without this setup, workspace deletion will log permission errors and leave the directory behind (recoverable with `scripts/cleanup-deleted-workspaces.sh`).
+Without this, deleting a workspace logs a permission error and leaves its directory behind. `scripts/cleanup-deleted-workspaces.sh` removes such leftovers; see [Orphaned workspace cleanup](operations-guide.md#orphaned-workspace-cleanup).
 
-### First-run admin setup
+### Create the first admin user
 
-Navigate to `https://coder.example.com` (your hostname) and create the initial admin user.
+Open `https://coder.example.com` and create the first user, which becomes the owner.
 
-> **Important:** Use your GitHub username as the Coder username (e.g. `rfay`). When you later log in via GitHub OAuth, Coder matches on username — if the name is already taken it creates a second account with a random suffix (e.g. `rfay-wanderingortiz8`) which will not have admin permissions. Getting the username right here avoids that entirely.
+!!! warning "Use your GitHub username"
+    If you'll sign in with GitHub later, give the first user your GitHub username (for example `rfay`). When a GitHub login's username is already taken, Coder creates a second account with a random suffix (for example `rfay-wanderingortiz8`), and that account isn't an owner.
 
-If `coder.env` already has the GitHub OAuth settings below when Coder first starts, you can skip the password account: the first user who signs in with GitHub becomes the owner. This avoids the duplicate-account problem entirely.
+    If `coder.env` already has the GitHub OAuth settings below when Coder first starts, you can skip the password account: the first user who signs in with GitHub becomes the owner.
 
-### Authenticate the CLI
+### Log in with the CLI
 
-On the machine where you'll manage templates (can be your local machine):
+On the machine where you manage templates, which can be your own computer:
 
 ```bash
-coder login https://coder.ddev.com
+coder login https://coder.example.com
 ```
 
-### Configure GitHub OAuth (recommended)
+### Configure GitHub OAuth
 
-The initial admin account must be created with username/password via the web UI (above). Once that's done, configure GitHub OAuth so all subsequent logins — including `coder login` from the CLI — can use GitHub instead.
+With GitHub OAuth, users sign in to the web UI and to `coder login` with GitHub, and you can limit sign-up to members of GitHub organizations.
 
-> **If you already have a duplicate account** (e.g. `rfay` password account and `rfay-wanderingortiz8` GitHub account): Coder does not support renaming users in the UI or reliably via the API. Fix it directly in PostgreSQL:
->
-> ```bash
-> sudo -u postgres psql coder -c "UPDATE users SET username='rfay' WHERE username='rfay-wanderingortiz8';"
-> sudo systemctl restart coder
-> ```
->
-> You will also need to delete the original password account (`rfay`) first if it still exists, or rename it out of the way the same way.
+#### Create a GitHub OAuth app
 
-#### 1. Create a GitHub OAuth App
+Create one OAuth app per Coder deployment, so a staging server and a production server never share credentials. Create it under your GitHub organization (**Organization settings → Developer settings → OAuth Apps → New OAuth App**), not your personal account; otherwise the authorization screen shows "by \<username\>" instead of your organization. Fill in:
 
-Create the app under your **GitHub organization**, not your personal account — apps created under a personal account show "by \<username\>" on the authorization screen instead of "by \<org\>". Go to **github.com/organizations/ddev/settings/applications → New OAuth App** and fill in:
+- **Application name**: for example `Coder (coder.example.com)`
+- **Homepage URL**: `https://coder.example.com`
+- **Authorization callback URL**: `https://coder.example.com/api/v2/users/oauth2/github/callback`
+- **Enable Device Flow**: leave unchecked (see the warning below)
 
-- **Application name**: `Coder (coder.ddev.com)`
-- **Homepage URL**: `https://coder.ddev.com`
-- **Authorization callback URL**: `https://coder.ddev.com/api/v2/users/oauth2/github/callback`
-- **Enable Device Flow**: leave unchecked (see note below)
+Generate a client secret and note the **Client ID** and **Client Secret**.
 
-After creating the app, generate a client secret. Note the **Client ID** and **Client Secret**.
+DDEV has one app for `coder.ddev.com` and another for `staging-coder.ddev.com`, each with its own callback URL.
 
-#### Two OAuth Apps: staging and production
+#### Add the OAuth settings to `coder.env`
 
-Register **two separate OAuth Apps** — one for staging, one for production. Separate apps isolate credentials between environments so that a staging secret compromise cannot affect production, and secret rotation on one environment does not require touching the other.
-
-**Staging app settings:**
-
-- **Application name**: `Coder (staging-coder.ddev.com)`
-- **Homepage URL**: `https://staging-coder.ddev.com`
-- **Authorization callback URL**: `https://staging-coder.ddev.com/api/v2/users/oauth2/github/callback`
-- **Enable Device Flow**: leave unchecked
-
-**Production app settings** (same as above):
-
-- **Application name**: `Coder (coder.ddev.com)`
-- **Homepage URL**: `https://coder.ddev.com`
-- **Authorization callback URL**: `https://coder.ddev.com/api/v2/users/oauth2/github/callback`
-- **Enable Device Flow**: leave unchecked
-
-Use the staging app's Client ID and Client Secret in `/etc/coder.d/coder.env` on staging-coder.ddev.com, and the production app's credentials on coder.ddev.com.
-
-**2. Add to `/etc/coder.d/coder.env`**
+Add to `/etc/coder.d/coder.env`:
 
 ```bash
 # GitHub OAuth
 CODER_OAUTH2_GITHUB_CLIENT_ID=your-client-id
 CODER_OAUTH2_GITHUB_CLIENT_SECRET=your-client-secret
 
-# Allow sign-ups via GitHub (new users are created automatically on first login)
+# Create accounts for new users on their first GitHub login
 CODER_OAUTH2_GITHUB_ALLOW_SIGNUPS=true
 
-# Access control: ddev org members, coder-ddev-com managed list, and $100+/month sponsor orgs
-# Institute-for-Advanced-Studies is included but not yet verified — confirm the org identity before deploying
-CODER_OAUTH2_GITHUB_ALLOWED_ORGS=ddev,coder-ddev-com,tag1consulting,upsun,platformsh,Institute-for-Advanced-Studies,CPS-IT,redfinsolutions,Lullabot,b13,pixelandtonic,Cambrico,centarro,8mylez,dkd,liip,i-gelb,FameHelsinki,Gizra,mobilistics,OPTASY,passbolt,vaersaagod,affinitybridge,AGILEDROP,NPO-Applications-GmbH,AtenDesignGroup
+# Only members of these GitHub organizations can sign up (comma-separated, no spaces)
+CODER_OAUTH2_GITHUB_ALLOWED_ORGS=your-org,another-org
 
 # Or allow any GitHub user (not recommended for a shared server):
 # CODER_OAUTH2_GITHUB_ALLOW_EVERYONE=true
 ```
 
-> **Device Flow:** Do not set `CODER_OAUTH2_GITHUB_DEVICE_FLOW=true` when `CODER_OAUTH2_GITHUB_ALLOWED_ORGS` is set. Device flow routes all GitHub logins through a code-based flow that does not request `read:org` scope — org membership checks fail with a 403 and users cannot log in.
+!!! warning "Don't enable device flow"
+    Don't set `CODER_OAUTH2_GITHUB_DEVICE_FLOW=true` together with `CODER_OAUTH2_GITHUB_ALLOWED_ORGS`. Device flow doesn't request the `read:org` scope, so the organization check fails with a 403 and nobody can log in.
 
-## 3. Restart Coder
+#### Restart Coder
 
 ```bash
 sudo systemctl restart coder
 ```
 
-GitHub will now appear as a login option in the web UI and `coder login` will open a browser for GitHub authentication.
+The login page now offers GitHub, and `coder login` opens a browser for GitHub authentication.
 
-**If you see "Signups are disabled":**
-
-This means `CODER_OAUTH2_GITHUB_ALLOW_SIGNUPS` is not set or Coder wasn't restarted after it was added. Verify the env var is present and restart:
+If users see "Signups are disabled", `CODER_OAUTH2_GITHUB_ALLOW_SIGNUPS` is missing or Coder wasn't restarted after you added it:
 
 ```bash
 grep ALLOW_SIGNUPS /etc/coder.d/coder.env
 sudo systemctl restart coder
 ```
 
-There is also a toggle in the Coder admin UI at **Admin → Security** that can override the env var. Check that user sign-ups are not disabled there.
+#### Fix a duplicate account
 
-### Managing individual access via `coder-ddev-com`
+If you already have both a password account (`rfay`) and a GitHub account with a suffix (`rfay-wanderingortiz8`), rename them in PostgreSQL; Coder has no reliable way to rename users in the UI or API. First delete the password account, or rename it out of the way the same way, then:
 
-The `coder-ddev-com` GitHub organization is the managed access list for individuals who do not belong to the `ddev` org or one of the sponsor orgs. Adding someone to `coder-ddev-com` grants them signup access to coder.ddev.com without requiring a Coder server restart.
+```bash
+sudo -u postgres psql coder -c "UPDATE users SET username='rfay' WHERE username='rfay-wanderingortiz8';"
+sudo systemctl restart coder
+```
 
-**To grant access to an individual:**
+### Access policy on coder.ddev.com
 
-1. Go to **github.com/coder-ddev-com** → **People** → **Invite member**
-2. Enter the person's GitHub username and send the invitation
-3. Once they accept, they can log in to coder.ddev.com via GitHub OAuth
+coder.ddev.com lets these GitHub organizations sign up:
 
-**Initial members** (add these when creating the org):
+- `ddev`, the DDEV organization.
+- `coder-ddev-com`, the access list for individuals. Adding someone to it needs no Coder restart; see [User management](user-management.md#access-on-coderddevcom).
+- The organizations of DDEV sponsors who give $100 or more per month. Every member of a sponsor's organization can sign in. In-kind sponsors (MacStadium, JetBrains) aren't included.
 
-- `dougvann` — individual $100/month GitHub Sponsor
-- `claudiu-cristea` — Webikon sponsor (linked as individual on ddev.com)
-- Add LetsTalk, Amedick Sommer, and Pottkinder GmbH contacts when their GitHub usernames are confirmed
+```bash
+CODER_OAUTH2_GITHUB_ALLOWED_ORGS=ddev,coder-ddev-com,tag1consulting,upsun,platformsh,Institute-for-Advanced-Studies,CPS-IT,redfinsolutions,Lullabot,b13,pixelandtonic,Cambrico,centarro,8mylez,dkd,liip,i-gelb,FameHelsinki,Gizra,mobilistics,OPTASY,passbolt,vaersaagod,affinitybridge,AGILEDROP,NPO-Applications-GmbH,AtenDesignGroup
+```
 
-**Note on private membership:** Users do not need to make their `coder-ddev-com` membership public. Private membership is sufficient — the `read:org` OAuth scope allows Coder to verify membership regardless of visibility setting.
-
-### Sponsor org access policy
-
-All $100+/month DDEV sponsors receive access as an org-level benefit: every member of a sponsor's GitHub org can sign in to coder.ddev.com without individual enrollment in `coder-ddev-com`. MacStadium and JetBrains are excluded (in-kind, not cash sponsors).
-
-| Company | GitHub org | Source |
-| ------- | ---------- | ------ |
+| Sponsor | GitHub organization | Source |
+| --- | --- | --- |
 | Tag1 | `tag1consulting` | invoiced |
 | Upsun | `upsun` | invoiced |
 | Platform.sh (Upsun predecessor) | `platformsh` | invoiced |
-| Institute for Advanced Studies | `Institute-for-Advanced-Studies` ⚠️ | invoiced |
+| Institute for Advanced Studies | `Institute-for-Advanced-Studies` (unconfirmed) | invoiced |
 | CPS-IT | `CPS-IT` | invoiced |
 | Redfin Solutions | `redfinsolutions` | invoiced + featured |
 | Lullabot | `Lullabot` | invoiced |
@@ -819,261 +729,173 @@ All $100+/month DDEV sponsors receive access as an org-level benefit: every memb
 | NPO Applications GmbH | `NPO-Applications-GmbH` | featured |
 | Aten Design Group | `AtenDesignGroup` | featured |
 
-⚠️ `Institute-for-Advanced-Studies` — GitHub org exists but has no public name or description. Confirm with an operator that this is the correct org before deploying.
+The `Institute-for-Advanced-Studies` organization exists but has no public name or description; confirm with an operator that it's the right one. Sponsors without a known GitHub organization (LetsTalk, Amedick Sommer, Pottkinder GmbH) get access through individual `coder-ddev-com` membership.
 
-Sponsors with no confirmed GitHub org (access via `coder-ddev-com` individual membership instead): LetsTalk, Amedick Sommer, Pottkinder GmbH.
+To add a sponsor organization:
 
-#### Adding a new sponsor org
+1. Find the organization's slug on the sponsor's GitHub profile, or ask them. `gh api orgs/<slug> --jq '.login'` prints the slug if the organization exists.
+2. On staging-coder.ddev.com, append the slug to `CODER_OAUTH2_GITHUB_ALLOWED_ORGS` in `/etc/coder.d/coder.env` and run `sudo systemctl restart coder`.
+3. Ask someone from the organization to sign in to staging-coder.ddev.com, then make the same change on coder.ddev.com.
+4. Add the organization to the table above.
+5. Tell the sponsor, using the [sponsor notification template](https://github.com/ddev/coder-ddev/blob/main/docs/content/self-hosting/coder-ddev-com/sponsor-notification.md).
 
-When a new organization reaches the $100+/month sponsorship level:
+### Fix certificate permissions and test renewal
 
-1. **Find their GitHub org slug**: Check the sponsor's GitHub profile or ask them directly. Verify with `gh api orgs/<slug> --jq '.login'` — if the command returns the slug, the org exists.
-
-2. **Add the slug to `ALLOWED_ORGS`** on both staging and production:
-
-   ```bash
-   # On the server, edit /etc/coder.d/coder.env
-   # Append the new slug to CODER_OAUTH2_GITHUB_ALLOWED_ORGS (comma-separated, no spaces)
-   sudo systemctl restart coder
-   ```
-
-3. **Test on staging first**: Ask someone from the org to attempt login on staging-coder.ddev.com before updating production.
-
-4. **Update the table above**: Add the org to the sponsor org table so the list stays accurate.
-
-5. **Notify the sponsor**: Send the sponsor notification (see `docs/admin/coder-ddev-com/sponsor-notification.md`) letting them know their org members now have access.
-
-**If the sponsor has no GitHub org**: Add their individual GitHub username to the `coder-ddev-com` org instead (see "Managing individual access" above). No server restart needed.
-
-### Fix cert permissions and test renewal
-
-Now that the `coder` system group exists, run the deploy hook you created in Step 6 to fix permissions on the certificate files:
+Now that the `coder` group exists, run the deploy hook from Step 6 once to set the certificate permissions:
 
 ```bash
 sudo /etc/letsencrypt/renewal-hooks/deploy/restart-coder.sh
 ```
 
-Then confirm that automatic renewal will work end-to-end:
+Then test renewal:
 
 ```bash
 sudo certbot renew --dry-run
 ```
 
-A "Congratulations, all simulated renewals succeeded" message means the hook, DNS credentials, and timer are all wired up correctly.
+"Congratulations, all simulated renewals succeeded" means the DNS credentials, hook and timer work.
 
----
+## Step 9: Push the templates
 
-## Step 9: Deploy the DDEV Templates
-
-With Coder running and the CLI authenticated, follow the [Operations Guide](./operations-guide.md) to build the Docker image and push the templates.
-
-Quick summary:
+Push the templates from a checkout of this repository on a machine where the `coder` CLI is logged in, such as the server's checkout from Step 8. The `make push-template-*` targets use the published `ddev/coder-ddev` image at the version in the `VERSION` file:
 
 ```bash
-# Clone this repository
-git clone https://github.com/ddev/coder-ddev
-cd coder-ddev
-
-# Build the image, push it, and deploy all three templates
-make deploy-all
+cd ~/workspace/coder-ddev
+make push-template-freeform
+make push-template-drupal-core
+make push-template-drupal-contrib
 ```
 
-This deploys three templates:
+- **freeform**: a multi-project workspace. It keeps `ddev-router` running so several DDEV projects can run in one workspace, each at its own URL.
+- **drupal-core**: clones Drupal core, installs a site, and sets up the [amateescu/ddev-drupal-dev](https://github.com/amateescu/ddev-drupal-dev) add-on. Set up the seed cache in Step 10 first.
+- **drupal-contrib**: for Drupal contrib modules and themes, using the [ddev/ddev-drupal-contrib](https://github.com/ddev/ddev-drupal-contrib) add-on.
 
-- **drupal-core** — automated Drupal core development environment; clones Drupal core, installs the site, and sets up the [amateescu/ddev-drupal-dev](https://github.com/amateescu/ddev-drupal-dev) add-on (see Step 10 for the recommended seed cache setup)
-- **drupal-contrib** — automated environment for developing Drupal contrib modules and themes; uses the [ddev/ddev-drupal-contrib](https://github.com/ddev/ddev-drupal-contrib) add-on, which installs Drupal as a dev dependency and symlinks the module/theme into the web root
-- **freeform** — multi-project workspace: keeps ddev-router running so multiple DDEV projects can coexist in one workspace, each reachable at its own hostname via Host-header routing
+`make push-all-templates` pushes these three and also `ci-lock`, an internal template that only the repository's CI uses (Step 13). `make deploy-all` also builds the image and pushes it to Docker Hub as `ddev/coder-ddev`, which only DDEV maintainers can do. To build and use your own image, and for template variables, versions and rollbacks, see the [Operations guide](operations-guide.md).
 
----
+## Step 10: Set up the Drupal core seed cache (optional)
 
-## Step 10: Set Up the Drupal Core Seed Cache (optional, highly recommended)
+The `drupal-core` template starts new workspaces much faster with a seed cache on the host: a bare git clone of Drupal core. The template bind-mounts it read-only at `/home/coder-cache-seed`. When a new workspace starts, the startup script:
 
-The `drupal-core` template can provision workspaces faster using a **seed cache** on the host. The cache is a **bare** git clone of drupal/drupal. When a workspace starts, the startup script:
+1. Creates an empty git repository and copies the cache's branches and tags in as `origin`'s. This is a local copy with no network traffic.
+2. Fetches from `git.drupalcode.org` only the commits that are newer than the cache.
+3. Checks out `main` (or the issue branch). If `git.drupalcode.org` can't be reached, it checks out from the cached refs.
 
-1. Creates a fresh git repo in the workspace directory
-2. Fetches the bare cache's branches and tags as `origin`'s (fast — reuses local objects, no network)
-3. Fetches from `git.drupalcode.org` for any commits newer than the cache
-4. Checks out `main` (or the issue branch), from the cache's refs if `git.drupalcode.org` can't be reached
+Without the cache, every workspace downloads all of Drupal core's history.
 
-This avoids downloading hundreds of MB per workspace and eliminates working-tree issues that a non-bare cache causes.
+### Create the cache
 
-### One-time initial setup
+Run this as the user who will own the cache, not root:
 
 ```bash
 git clone --bare https://git.drupalcode.org/project/drupal.git ~/cache/drupal-core-seed
 ```
 
-The seed directory IS the bare clone root — no subdirectory nesting. No working tree, no DDEV, no vendor, no composer files.
+The seed directory is the bare repository itself: no working tree, no DDEV project, no Composer files.
 
 ### Install the hourly update timer
 
-The update script fetches every branch and tag into the bare cache to keep it current. Because there is no working tree, no `git merge` is needed. Install it as an hourly systemd timer:
+`update-drupal-cache` fetches every branch and tag into the cache. Install it with its systemd units:
 
 ```bash
-REPO=~/workspace/coder-ddev   # adjust if your repo is elsewhere
+REPO=~/workspace/coder-ddev
 
-# Install the update script to a standard system path
-sudo install -m 755 $REPO/drupal-core/scripts/update-drupal-cache \
-  /usr/local/bin/update-drupal-cache
+sudo install -m 755 $REPO/drupal-core/scripts/update-drupal-cache /usr/local/bin/update-drupal-cache
+sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.service /etc/systemd/system/
+sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.timer /etc/systemd/system/
 
-# Install the systemd units
-sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.service \
-  /etc/systemd/system/
-sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.timer \
-  /etc/systemd/system/
-
-# Edit the service to set the correct user (required — YOURUSER is a placeholder):
+# The service runs as YOURUSER; set it to the cache's owner
 sudo sed -i "s/User=YOURUSER/User=$(whoami)/" /etc/systemd/system/drupal-cache-updater.service
-# If your seed directory differs from ~/cache/drupal-core-seed, also add --seed-dir:
-#   sudo vim /etc/systemd/system/drupal-cache-updater.service
-# and change ExecStart to: /usr/local/bin/update-drupal-cache --seed-dir /your/cache/path
 
 sudo systemctl daemon-reload
 sudo systemctl enable --now drupal-cache-updater.timer
-
-# Verify the timer is scheduled
 systemctl list-timers drupal-cache-updater.timer
 ```
 
-### Manual refresh
+If the cache isn't at `~/cache/drupal-core-seed` of that user, edit `/etc/systemd/system/drupal-cache-updater.service` and change `ExecStart` to `/usr/local/bin/update-drupal-cache --seed-dir /your/cache/path`.
+
+To refresh the cache by hand:
 
 ```bash
-/usr/local/bin/update-drupal-cache
+/usr/local/bin/update-drupal-cache   # add --seed-dir /your/cache/path if needed
 
-# If your seed directory differs from the default:
-/usr/local/bin/update-drupal-cache --seed-dir /your/cache/path
-
-# Or via systemd to capture output in journald:
+# Or through systemd, with the output in the journal
 sudo systemctl start drupal-cache-updater.service
 journalctl -u drupal-cache-updater.service -f
 ```
 
-### Migrating from the old joachim-n cache structure
+### Point the template at the cache
 
-If your server has an existing seed cache built with `joachim-n/drupal-core-development-project`, the startup script now checks for `.git` at the seed root — not inside `repos/drupal/`. New workspaces will fall back to a direct clone (slower) until migration is complete.
-
-Run these steps on each server:
-
-```bash
-SEED_DIR=~/cache/drupal-core-seed
-REPO=~/workspace/coder-ddev
-
-# 1. Stop the old DDEV seed project (only needed if it was still running)
-cd "$SEED_DIR" && ddev stop --remove-data 2>/dev/null || true
-
-# 2. Move the git clone to the seed root, remove everything else
-mv "$SEED_DIR/repos/drupal" /tmp/drupal-git-tmp
-rm -rf "$SEED_DIR"
-mv /tmp/drupal-git-tmp "$SEED_DIR"
-
-# 3. Install the updated script, service, and timer
-sudo install -m 755 $REPO/drupal-core/scripts/update-drupal-cache \
-  /usr/local/bin/update-drupal-cache
-sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.service \
-  /etc/systemd/system/
-sudo install -m 644 $REPO/drupal-core/scripts/drupal-cache-updater.timer \
-  /etc/systemd/system/
-
-# 4. Set the correct user in the service file (YOURUSER is a placeholder)
-sudo sed -i "s/User=YOURUSER/User=$(whoami)/" /etc/systemd/system/drupal-cache-updater.service
-
-# 5. Enable and start the timer
-sudo systemctl daemon-reload
-sudo systemctl enable --now drupal-cache-updater.timer
-
-# 6. Verify it works
-sudo systemctl start drupal-cache-updater.service
-journalctl -u drupal-cache-updater.service --no-pager | tail -10
-```
-
-After migration, `~/cache/drupal-core-seed` is the git clone itself — `.git` is at the root.
-
-### Template variable
-
-The template uses a `cache_path` variable for the host-side seed directory. The `Makefile` defaults `DRUPAL_CACHE_PATH` to `~/cache/drupal-core-seed` (resolved to the home directory of whoever runs `make`), so `make push-template-drupal-core` works without any override as long as your seed directory is at that path.
-
-If your seed directory is elsewhere, override at deploy time:
+The template's `cache_path` variable is the cache's path on the host. The Makefile sets it from `DRUPAL_CACHE_PATH`, which defaults to `~/cache/drupal-core-seed` in the home directory of whoever runs `make`. If your cache is elsewhere, or you push from another account:
 
 ```bash
 make push-template-drupal-core DRUPAL_CACHE_PATH=/your/cache/path
 ```
 
-### How new workspaces use the cache
+### Check that workspaces use the cache
 
-When a workspace starts for the first time:
+The setup log, `/tmp/drupal-setup.log` inside the workspace, shows which path the startup script took:
 
-1. The startup script detects a bare repo at `/home/coder-cache-seed` (the read-only bind mount of `cache_path`)
-2. **Bare cache hit:** `git init` + `git fetch drupalcache` (fast local copy of all objects) + `git fetch origin` (only the delta) + checkout
-3. **Legacy non-bare cache:** `git clone --reference` (old behaviour, still supported)
-4. **Cache miss** (path absent or not a git repo): `git clone` runs without any cache — slower but always works
+- `Initialising Drupal core repo (bare cache + origin delta)...`: the bare cache was used.
+- `Cloning Drupal core (with reference from cache seed)...`: an old non-bare cache was used with `git clone --reference`.
+- `Cloning Drupal core...`: no cache was found at `cache_path`, so the workspace cloned everything.
 
-Check workspace startup logs in the Coder dashboard or at `/tmp/drupal-setup.log` inside the workspace to confirm which path was taken. Look for "bare cache" or "reference from cache seed" in the log.
+If the cache isn't used:
 
-### Migrating from a non-bare (legacy) cache
+- Check that it's a bare repository: `git -C ~/cache/drupal-core-seed rev-parse --is-bare-repository` prints `true`.
+- Check that the pushed template's `cache_path` matches the cache's path.
 
-If you have an existing non-bare clone at `~/cache/drupal-core-seed`, replace it with a bare clone:
+### Replace an older cache
+
+Older setups used a non-bare clone, or a `joachim-n/drupal-core-development-project` layout with the clone in `repos/drupal/`. Replace either with a bare clone:
 
 ```bash
 mv ~/cache/drupal-core-seed ~/cache/drupal-core-seed.bak
 git clone --bare https://git.drupalcode.org/project/drupal.git ~/cache/drupal-core-seed
-# Once confirmed working:
+# Once new workspaces use the cache:
 rm -rf ~/cache/drupal-core-seed.bak
 ```
 
-The `update-drupal-cache` script handles both bare and non-bare repos automatically.
+If the old layout had a running DDEV project, run `ddev stop --remove-data` in it first. Reinstall `update-drupal-cache` and its units as above if they predate the bare cache.
 
-### Troubleshooting
-
-**Cache not being used:**
-
-- Verify the seed directory is a bare git repo: `git -C ~/cache/drupal-core-seed rev-parse --is-bare-repository` (should print `true`)
-- Confirm `cache_path` in the deployed template matches your actual seed directory
-- Look for "bare cache" or "reference from cache seed" in `/tmp/drupal-setup.log`; absence means the path was missing or not a valid git repo
-
-**Update script fails:**
+If an update fails, run the fetch by hand to see the error, or clone the cache again:
 
 ```bash
 git -C ~/cache/drupal-core-seed fetch --prune origin '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
-# If this fails, check network connectivity or re-clone:
-rm -rf ~/cache/drupal-core-seed
-git clone --bare https://git.drupalcode.org/project/drupal.git ~/cache/drupal-core-seed
 ```
 
----
+## Step 11: Set up Discord notifications
 
-## Step 11: Set Up Discord Notifications
-
-Coder can send webhook notifications to Discord for events like new user signups, workspace creation/deletion, and workspace health alerts. This uses a small relay service that translates Coder's webhook format to Discord's.
+Coder can send notifications, such as new sign-ups, workspace creation and deletion, and failed autobuilds, to a webhook. `scripts/coder-discord-relay` is a small service that turns Coder's webhook payload into Discord messages.
 
 ### Create a Discord webhook
 
-In Discord, go to the target channel → **Edit Channel** → **Integrations** → **Webhooks** → **New Webhook**. Copy the webhook URL and keep it secret — treat it like a password.
+In Discord, open the channel's **Edit Channel → Integrations → Webhooks → New Webhook** and copy the webhook URL. Treat the URL as a secret.
 
-### Install the relay service
+### Install the relay
+
+The shipped unit runs the relay as `rfay`, the admin account on coder.ddev.com; change `User=` to your own account.
 
 ```bash
-REPO=~/workspace/coder-ddev   # adjust if your repo is elsewhere
+REPO=~/workspace/coder-ddev
 
-# Install the relay script
 sudo install -m 755 $REPO/scripts/coder-discord-relay /usr/local/bin/
 
-# Create the env file with your Discord webhook URL
 sudo tee /etc/coder-discord-relay.env > /dev/null <<'EOF'
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/YOUR_WEBHOOK_URL_HERE
 LISTEN_PORT=9876
 EOF
 sudo chmod 600 /etc/coder-discord-relay.env
 
-# Install and start the systemd service
 sudo install -m 644 $REPO/scripts/coder-discord-relay.service /etc/systemd/system/
+sudo sed -i "s/^User=rfay$/User=$(whoami)/" /etc/systemd/system/coder-discord-relay.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now coder-discord-relay
 
-# Verify it's running
+# Prints "coder-discord-relay ok"
 curl -s http://localhost:9876/
 ```
 
-### Configure Coder to send webhooks
+### Send Coder's notifications to the relay
 
 Add to `/etc/coder.d/coder.env`:
 
@@ -1088,20 +910,19 @@ Then restart Coder:
 sudo systemctl restart coder
 ```
 
-### Configure which events to receive
+### Choose the events
 
-**Deployment-level method** (admin): Go to `https://coder.ddev.com/deployment/notifications?tab=events` and set desired events to use the webhook method.
+- **Delivery method** (admin): at `https://coder.example.com/deployment/notifications?tab=events`, set the events you want to use the webhook method.
+- **Per-user preferences**: at `https://coder.example.com/settings/notifications`. Some events, such as **Workspace Created**, are off by default and must be turned on here; the deployment page only sets how an event is delivered.
 
-**User preferences** (per-user opt-in): Go to `https://coder.ddev.com/settings/notifications` and enable specific events. Some events (e.g. "Workspace Created") are disabled by default and must be explicitly enabled here — the deployment events page only sets the delivery method, not whether the event fires for you.
+Useful events:
 
-Recommended events to enable:
+- **User account created**: any user signs up. On by default for admins.
+- **Workspace Created**: you or another user creates a workspace. Turn it on in `/settings/notifications`.
+- **Workspace Deleted**.
+- **Workspace Autobuild Failed** and **Workspace Marked as Dormant**.
 
-- **User account created** — fires when any user signs up (admin-facing, enabled by default)
-- **Workspace Created** — fires when you or another user creates a workspace (must opt in at `/settings/notifications`)
-- **Workspace Deleted** — workspace removed
-- **Workspace Autobuild Failed**, **Workspace Marked as Dormant** — operational alerts
-
-### Test it
+### Test the relay
 
 ```bash
 curl -X POST http://localhost:9876/ \
@@ -1109,27 +930,24 @@ curl -X POST http://localhost:9876/ \
   -d '{"title":"Test","body":"Relay is working"}'
 ```
 
-This should post a message to your Discord channel.
+The channel shows a **Test** message.
 
-### Notes
+### How the relay behaves
 
-- The relay listens on `127.0.0.1` only — it is not exposed externally
-- Logs: `sudo journalctl -u coder-discord-relay -q -f`
-- The relay formats workspace and user events compactly; all other events fall back to Coder's pre-formatted title
-- Workspace created/deleted messages show `<owner>/<workspace>`
-- Coder fans a single event out to one webhook call per recipient (e.g. one per user admin); the relay dedupes identical `notification_name`+labels pairs within a 30-second window so this only posts once to Discord
-- If you regenerate the Discord webhook URL, update `/etc/coder-discord-relay.env` and restart the relay
-- `scripts/workspace-lifecycle-cleanup.sh` also posts directly to this relay (`http://localhost:9876/` by default) whenever it emails an owner about an idle workspace, so threatened deletions show up in Discord the same way actual `coder delete` calls already do via **Workspace Deleted** — see [Automated Idle Workspace Cleanup](./operations-guide.md#automated-idle-workspace-cleanup)
+- It listens on `127.0.0.1` only.
+- Logs: `sudo journalctl -u coder-discord-relay -q -f`.
+- Workspace and user events get a compact message, with workspaces shown as `<owner>/<workspace>`. Other events use Coder's title.
+- Coder sends one webhook call per recipient of an event, for example one per admin. The relay drops repeats of the same event and labels within 30 seconds, so Discord gets one message.
+- If you regenerate the Discord webhook URL, update `/etc/coder-discord-relay.env` and restart the relay.
+- `scripts/workspace-lifecycle-cleanup.sh` (Step 14) also posts to the relay when it emails an owner about an idle workspace, as **Workspace deletion threatened**. The later deletion shows up as Coder's own **Workspace Deleted** event.
 
----
+## Step 12: Set up Icinga2 monitoring
 
-## Step 12: Set Up Icinga2 Monitoring
+DDEV's servers are monitored by `monitor.ddev.com` with Icinga2. This step connects a new server to it as an agent; use it as a model if you run your own Icinga2 master.
 
-New Coder servers should be monitored by `monitor.ddev.com` using icinga2. This connects the server as an icinga2 agent to the central monitoring master.
+See also the [DDEV test machine setup docs](https://docs.ddev.com/en/stable/developers/buildkite-testmachine-setup/) and [maintainer-info monitoring](https://github.com/ddev/maintainer-info/blob/main/topics/monitoring.md) (private repository).
 
-See also: [DDEV testmachine setup docs](https://docs.ddev.com/en/stable/developers/buildkite-testmachine-setup/) and [maintainer-info monitoring](https://github.com/ddev/maintainer-info/blob/main/topics/monitoring.md) (private repo) for broader context on the monitoring infrastructure.
-
-### Install icinga2 and monitoring plugins
+### Install Icinga2 and the monitoring plugins
 
 ```bash
 sudo apt-get install -y icinga2 icinga2-bin icinga2-common icinga2-doc \
@@ -1144,7 +962,7 @@ sudo apt-get install -y icinga2 icinga2-bin icinga2-common icinga2-doc \
 sudo icinga2 pki ticket --cn <new-server-hostname>
 ```
 
-Copy the hex ticket string — you'll need it in the next step.
+Copy the ticket for the next step.
 
 ### Run the node wizard on the new server
 
@@ -1152,204 +970,127 @@ Copy the hex ticket string — you'll need it in the next step.
 sudo icinga2 node wizard
 ```
 
-Answer the prompts as follows:
+Answer the prompts:
 
 | Prompt | Answer |
 | ------ | ------ |
 | Agent/satellite setup? | `Y` (default) |
-| Common name (CN) | `<new-server-hostname>` (e.g. `staging-coder.ddev.com`) |
+| Common name (CN) | `<new-server-hostname>` (for example `staging-coder.ddev.com`) |
 | Parent endpoint CN | `monitor.ddev.com` |
 | Establish connection to parent? | `Y` (default) |
 | Parent endpoint host | `monitor.ddev.com` |
-| Parent endpoint port | (enter, default 5665) |
+| Parent endpoint port | Enter (default 5665) |
 | Add more endpoints? | `N` (default) |
 | Parent zone name | `master` (default) |
-| Request ticket | paste the ticket from above |
+| Request ticket | the ticket from above |
 | Accept config from parent? | `y` |
 | Accept commands from parent? | `y` |
 
-Then restart icinga2:
+Then restart Icinga2:
 
 ```bash
 sudo systemctl restart icinga2
 ```
 
-### Configure the host in Icinga Director
+### Add the host in Icinga Director
 
-In the Icinga Director web UI at [monitor.ddev.com/icingaweb2](https://monitor.ddev.com/icingaweb2):
+In Icinga Director at [monitor.ddev.com/icingaweb2](https://monitor.ddev.com/icingaweb2):
 
-1. Clone the `coder.ddev.com` host entry
-2. Set the name and address to the new server hostname
-3. Deploy the configuration
+1. Clone the `coder.ddev.com` host.
+2. Set the name and address to the new server's hostname.
+3. Deploy the configuration.
 
-The new host will appear in the monitoring dashboard once the agent connects and the deploy completes.
-
----
-
-## Adding Capacity: Additional Provisioner Nodes
-
-Coder separates the **control plane** (the Coder server) from **provisioners** (the processes that run Terraform to create workspaces). By default, the Coder server includes a built-in provisioner. For additional capacity or to run workspaces on separate machines, you can run **external provisioner daemons**.
-
-Each provisioner handles one concurrent workspace build. Running N provisioners allows N simultaneous workspace starts.
-
-> **Note:** This section is a placeholder. Multi-node provisioner setup for this DDEV/Sysbox template has not yet been documented or tested. The notes below reflect the general Coder external provisioner model — verify against your setup before relying on them.
-
-### How it works
-
-- External provisioners connect to the Coder server over HTTP/S
-- They need network access to the Coder server and to the Docker socket on their host
-- Each provisioner host needs Docker + Sysbox installed (same as the primary server)
-- Provisioners can be tagged to route specific templates to specific hosts
-
-### General steps
-
-**On the Coder server:**
-
-```bash
-# Create a provisioner key (scoped to your organization)
-coder provisioner keys create my-provisioner-key --org default
-# Save the output key — you'll need it on the provisioner node
-```
-
-**On each additional provisioner node:**
-
-```bash
-# Install Docker and Sysbox (same as Steps 2 and 4 above)
-
-# Install the Coder binary (provisioner daemon only — no server needed)
-CODER_VERSION=$(curl -fsSL "https://api.github.com/repos/coder/coder/releases/latest" | \
-  jq -r '.tag_name' | tr -d v)
-curl -fsSL -o /tmp/coder.deb \
-  "https://github.com/coder/coder/releases/download/v${CODER_VERSION}/coder_${CODER_VERSION}_linux_amd64.deb"
-sudo apt-get install -y /tmp/coder.deb
-
-# Set credentials
-export CODER_URL=https://coder.ddev.com
-export CODER_PROVISIONER_DAEMON_KEY=<key-from-above>
-
-# Start the provisioner daemon
-coder provisioner start
-```
-
-For persistent operation, wrap this in a systemd service.
-
-See [Coder external provisioner docs](https://coder.com/docs/admin/provisioners) for full details including Kubernetes and Docker deployment options.
-
----
+The host appears on the dashboard once the agent connects and the deployment finishes.
 
 ## Step 13: Configure GitHub Actions CI
 
-The repository runs integration tests against `staging-coder.ddev.com` on every push to `main` and nightly. Three workflows are involved: `validate.yml` (static HCL checks, no credentials needed), `staging-push.yml` (pushes templates with `--activate=false`), and `integration-test.yml` / `drupal-integration-test.yml` (create and verify real workspaces on the self-hosted runner).
+The coder-ddev repository tests every pull request and push to `main`, and nightly, against `staging-coder.ddev.com`. You need this step only for that repository or a fork with its own staging server. The workflows:
 
-### One-time setup on staging-coder.ddev.com
+- `validate.yml`: `terraform validate`, `terraform test` and `terraform fmt -check` for each template. No credentials.
+- `staging-push.yml`: pushes `drupal-core` and `freeform` to staging with `--activate=false`, to check that Coder accepts them.
+- `integration-test.yml`, `drupal-integration-test.yml`, `drupal-contrib-integration-test.yml`: create real workspaces on staging, check them, and delete them. They run on GitHub-hosted runners and reach staging through the Coder API.
+- `ci-reap.yml`: every 15 minutes, deletes CI workspaces and template versions that a cancelled or failed run left behind.
 
-#### 1. Register the self-hosted GitHub Actions runner
+The integration workflows also contain jobs for a self-hosted runner labelled `sysbox` on the staging server. Those jobs are disabled (`if: false`); the header of `integration-test.yml` describes how to register runners if you turn them on again.
 
-The integration tests run on a self-hosted runner tagged `sysbox` so they have access to the Sysbox-capable Docker daemon. Register one runner instance per concurrent matrix job (currently 2 for `integration-test.yml` and 3 for `drupal-integration-test.yml`):
-
-```bash
-sudo apt-get install -y unzip
-sudo useradd -m -s /bin/bash github-runner
-
-for N in 1 2 3 4 5; do
-  sudo -u github-runner mkdir -p /home/github-runner/actions-runner-${N}
-  # Download runner binaries from GitHub Settings → Actions → Runners → New self-hosted runner
-  # Copy binaries to each directory, then:
-  sudo -u github-runner /home/github-runner/actions-runner-${N}/config.sh \
-    --url https://github.com/ddev/coder-ddev \
-    --token <token-from-github> \
-    --name staging-coder-${N} \
-    --labels sysbox \
-    --unattended
-  sudo /home/github-runner/actions-runner-${N}/svc.sh install github-runner
-  sudo /home/github-runner/actions-runner-${N}/svc.sh start
-done
-```
-
-Get a fresh registration token for each batch from **GitHub → Settings → Actions → Runners → New self-hosted runner**.
-
-#### 2. Create the CI bot user on staging
+### Create the CI user on staging
 
 ```bash
-# Random, discarded password: see the note in Step 14 about --login-type none
+# Random, discarded password; see the note in Step 14 about --login-type none
 coder users create --email ci@staging-coder.ddev.com --username ci-bot \
   --login-type password --password "$(openssl rand -base64 36)" > /dev/null
 coder users edit-roles ci-bot --roles template-admin --yes
 coder organizations members edit-roles ci-bot organization-template-admin
-coder tokens create --user ci-bot --lifetime 8760h
+coder tokens create --user ci-bot --name ci --lifetime 8760h
 ```
 
-The site-wide `template-admin` role lets `ci-bot` push templates and create workspaces. The org role `organization-template-admin` is also needed, so that `ci-bot` can read provisioner jobs. When `coder create` fails in the server-side Terraform step, the CLI often prints only `initialize terraform: exit status 1`. The workflows' "Show provisioner errors if workspace creation failed" step (`scripts/ci-show-provisioner-errors.sh`) then fetches the failed job's logs to show the real Terraform error. Without this role, that step can only print a warning.
+The site role `template-admin` lets `ci-bot` push templates and create workspaces. The organization role `organization-template-admin` lets it read provisioner jobs. When `coder create` fails in the server-side Terraform step, the CLI often prints only `initialize terraform: exit status 1`; the workflows' "Show provisioner errors if workspace creation failed" step (`scripts/ci-show-provisioner-errors.sh`) then fetches the failed job's logs to show the real error. Without the organization role, that step can only print a warning.
 
-Store the token in 1Password at `op://test-secrets/TEST_CODER_SESSION_TOKEN/credential`.
+DDEV stores the token in 1Password at `op://test-secrets/TEST_CODER_SESSION_TOKEN/credential`, where the workflows read it.
 
-#### 3. Push the `ci-lock` template
+### Push the `ci-lock` template
 
-The integration-test workflows serialize access to this box through `scripts/ci-acquire-staging-lock.sh`, which claims one of a fixed set of lock-slot workspaces provisioned from the `ci-lock` template (see "Tuning how many CI workspaces can run at once" below). That template is CI-only plumbing — no workflow pushes it automatically — so it needs to exist before the first CI run. `make push-all-templates` (already the standard way to push templates to an environment) covers it along with the rest; log in as a template-admin (e.g. `ci-bot`) first:
+The integration jobs share the staging server through `scripts/ci-acquire-staging-lock.sh`, which claims one of a fixed set of lock-slot workspaces created from the `ci-lock` template. No workflow pushes that template, so push it before the first run. Log in as a template admin (for example `ci-bot`) and push all templates:
 
 ```bash
-coder login <staging-coder-url>
+coder login https://staging-coder.ddev.com
 make push-all-templates
 ```
 
-Without this, every `ci-acquire-staging-lock.sh` invocation fails fast with "no 'ci-lock' template found".
+Without it, `ci-acquire-staging-lock.sh` fails with "no 'ci-lock' template found".
 
 ### GitHub repository configuration
 
-Go to **GitHub → Settings → Secrets and variables → Actions** and add:
+In **GitHub → Settings → Secrets and variables → Actions**, add:
 
 **Secrets:**
 
-| Name                      | Value                                                                          |
-|---------------------------|--------------------------------------------------------------------------------|
+| Name | Value |
+| --- | --- |
 | `OP_SERVICE_ACCOUNT_TOKEN` | 1Password service account token with read access to the `test-secrets` vault |
 
 **Variables:**
 
-| Name                     | Value                                   |
-|--------------------------|-----------------------------------------|
-| `TEST_CODER_URL`         | `https://staging-coder.ddev.com`        |
-| `DRUPAL_TEST_ISSUE_FORK` | A drupal.org issue number (see below)   |
-| `CI_LOCK_SLOTS`          | Max concurrent CI workspaces on staging (see below) |
+| Name | Value |
+| --- | --- |
+| `TEST_CODER_URL` | `https://staging-coder.ddev.com` |
+| `DRUPAL_TEST_ISSUE_FORK` | A drupal.org issue number (see below); default `3585397` |
+| `CI_LOCK_SLOTS` | Maximum number of CI workspaces on staging at once (see below); default `2` |
+| `CONTRIB_TEST_PROJECT`, `CONTRIB_TEST_ISSUE_FORK`, `CONTRIB_TEST_DRUPAL_VERSION` | Optional: a contrib module and issue for the contrib issue-fork test, which is skipped without `CONTRIB_TEST_ISSUE_FORK` |
+| `CONTRIB_TEST_GITLAB_PROJECT`, `CONTRIB_TEST_GITLAB_ISSUE_FORK`, `CONTRIB_TEST_GITLAB_DRUPAL_VERSION` | Optional: the same for a project whose issues are on GitLab |
 
-### Tuning how many CI workspaces can run at once (`CI_LOCK_SLOTS`)
+### Tune how many CI workspaces run at once
 
-`integration-test.yml`, `drupal-integration-test.yml`, and `drupal-contrib-integration-test.yml` all create real, resource-heavy (Sysbox + Docker-in-Docker) workspaces on the single shared staging box. Before creating one, each job runs `scripts/ci-acquire-staging-lock.sh`, which claims one of a fixed number of lock-slot workspaces (`ci-slot-1`..`ci-slot-N`) and waits if all are held — see the header comments in that script and in `ci-lock/template.tf` for the full mechanism.
+Each integration job creates a Sysbox workspace on the one staging server. Before it does, `scripts/ci-acquire-staging-lock.sh` claims one of `ci-slot-1` to `ci-slot-N` and waits while all of them are held. The header comments of that script and of `ci-lock/template.tf` describe the mechanism.
 
-`N` is controlled entirely by the `CI_LOCK_SLOTS` repository variable — no code change needed to retune it:
+`N` is the `CI_LOCK_SLOTS` variable, 2 when unset. Changing it takes effect on the next run, with no code change or redeploy.
 
-- **Unset**: defaults to `2`.
-- **Raise it** if staging has spare CPU/RAM headroom and jobs are spending a lot of time queued behind `ci-acquire-staging-lock.sh` waiting for a slot.
-- **Lower it** if jobs are failing with agent-connection errors (e.g. "Agent doesn't exist with that id") that trace back to the box being oversubscribed — each workspace's default request is 4 CPU / 8GB, so pick `N` with that against the box's actual cores/RAM in mind.
+- **Raise it** if staging has spare CPU and memory and jobs spend a long time waiting for a slot.
+- **Lower it** if jobs fail with agent connection errors (for example "Agent doesn't exist with that id") because staging is overloaded. Each workspace can use up to 8 GB of memory by default; size `N` against the server's cores and memory.
 
-Change it in **GitHub → Settings → Secrets and variables → Actions → Variables**; it takes effect on the next workflow run, no restart or redeploy required.
+### Choose a test issue for `DRUPAL_TEST_ISSUE_FORK`
 
-### Choosing a test issue for `DRUPAL_TEST_ISSUE_FORK`
+`drupal-integration-test.yml` creates a workspace from a real drupal.org issue fork and checks that the site comes up. Set only the issue number; the workflow looks up the branch and Drupal version through the drupal.org and GitLab APIs. Pick an issue that:
 
-The `drupal-integration-test.yml` workflow creates a workspace from a real drupal.org issue fork and verifies the site comes up correctly. The issue number is the only thing you need to configure — the branch name and Drupal version are resolved automatically from the drupal.org and GitLab APIs.
+- Has the status **Needs review**.
+- Targets **main** (12.x); search at `drupal.org/project/issues/drupal?status=8&version=12.x-dev`.
+- Has an issue fork at `git.drupalcode.org/issue/drupal-{number}`.
+- Changes a few files (fewer than about 10) and no database schema.
 
-Pick an issue that:
+The bare number (`3585397`) and the prefixed form (`drupal-3585397`) both work. Change the variable when the issue is closed or merged.
 
-- Is **Needs review** status (not Needs work or Closed)
-- Targets **main** (12.x) — search at `drupal.org/project/issues/drupal?status=8&version=12.x-dev`
-- Has an **issue fork** on `git.drupalcode.org/issue/drupal-{number}`
-- Is a modest change (under ~10 files) with no database schema changes
+## Step 14: Set up workspace lifecycle cleanup
 
-Set the bare issue number (e.g. `3585397`) or the prefixed form (`drupal-3585397`) — both work.
+A stopped workspace keeps its Docker volumes, including a multi-GB `*-dind-cache` volume, until it's deleted, so idle workspaces slowly fill `/data`. `scripts/workspace-lifecycle-cleanup.sh` emails the owners of idle workspaces and deletes the workspaces if they stay idle. By default it sends the notice after 7 idle days and deletes 7 days after the notice (`NOTIFY_DAYS`, `DELETE_AFTER_DAYS`); a systemd timer runs it daily.
 
-Update this variable whenever the issue is closed or merged. The current default (`3585397`) is a PHP 8.4 compatibility fix targeting Drupal 12.x main.
+!!! warning "The email is written for coder.ddev.com"
+    The notice's subject and text name coder.ddev.com, and `MAILGUN_FROM` and `ANNOUNCE_URL` default to DDEV addresses. On another server, edit the email in the script and set those variables in the env file below. Sending needs a [Mailgun](https://www.mailgun.com) account.
 
----
+DDEV runs this on coder.ddev.com only. Staging's workspaces belong almost entirely to `ci-bot`, which the default `EXCLUDE_OWNERS` skips, and a dry run against production already shows what the policy would do. If staging ever collects real users' workspaces, repeat these steps there with its own `workspace-janitor` account and a verified Mailgun domain.
 
-## Step 14: Set Up Workspace Lifecycle Cleanup
+### Raise the server's maximum admin token lifetime
 
-Stopped workspaces don't free their Docker volumes — each Sysbox workspace keeps a multi-GB `*-dind-cache` volume until it's deleted, so idle workspaces slowly fill `/data`. A systemd timer runs `scripts/workspace-lifecycle-cleanup.sh` daily to email owners of idle workspaces, then delete them if they stay idle after the notice period.
-
-This is set up on **coder.ddev.com (production) only**. staging-coder.ddev.com doesn't need it: its workspaces are almost entirely owned by `ci-bot` (already excluded via the default `EXCLUDE_OWNERS`), it isn't sending real notices to real people, and `./scripts/workspace-lifecycle-cleanup.sh` (no `--force`) already gives a safe dry-run preview against production itself when you need to sanity-check the policy — no separate staging deployment adds coverage. If that changes (e.g. staging starts accumulating real user workspaces), repeat these steps there with its own `workspace-janitor` account/token and a verified Mailgun domain for staging.
-
-### Raise the server's max admin token lifetime
-
-`workspace-janitor` is granted the `owner` role below, so its token lifetime is capped by `CODER_MAX_ADMIN_TOKEN_LIFETIME` (default `168h`, i.e. 1 week) — not `CODER_MAX_TOKEN_LIFETIME` (default `876600h`/100 years), which only bounds non-admin tokens. A weekly-rotation requirement isn't workable for an unattended daily timer, so raise the admin cap before minting the janitor's token. Add to `/etc/coder.d/coder.env`:
+`workspace-janitor` gets the `owner` role, so its token lifetime is limited by `CODER_MAX_ADMIN_TOKEN_LIFETIME` (default `168h`, one week), not by `CODER_MAX_TOKEN_LIFETIME`, which applies only to other users. A token that expires every week doesn't suit an unattended timer, so raise the limit before you create the token. Add to `/etc/coder.d/coder.env`:
 
 ```bash
 CODER_MAX_ADMIN_TOKEN_LIFETIME=8760h
@@ -1361,15 +1102,15 @@ Then restart Coder:
 sudo systemctl restart coder
 ```
 
-### Create the `workspace-janitor` Coder account and token
+### Create the `workspace-janitor` account and token
 
-The script needs `owner` (list-all + delete-any-workspace; this deployment has no Premium license, so there's no narrower role):
+The script lists and deletes every user's workspaces, which needs the `owner` role; without a Premium license there's no narrower role.
 
-Coder 2.38 and later reject `--login-type none`, and `--service-account` needs a Premium license. So the account gets a random password that nobody keeps. `coder users create` prints the password, so discard its output. Create the token after any password change, because changing the password revokes the account's tokens.
+Coder has deprecated `--login-type none` in favour of `--service-account`, so the account gets a random password that nobody keeps instead. That works on every Coder edition. `coder users create` prints the password, so discard its output. Create the token after any password change, because changing the password revokes the account's tokens.
 
 ```bash
 coder users create --username workspace-janitor \
-  --email workspace-janitor@ddev.com \
+  --email workspace-janitor@example.com \
   --full-name "Workspace Lifecycle Janitor" \
   --login-type password --password "$(openssl rand -base64 36)" > /dev/null
 
@@ -1378,111 +1119,108 @@ coder users edit-roles workspace-janitor --roles owner --yes
 coder tokens create -u workspace-janitor --name workspace-lifecycle-cleanup --lifetime 8760h
 ```
 
-Copy the printed token — you'll put it in the env file below. See [Automated Idle Workspace Cleanup](./operations-guide.md#automated-idle-workspace-cleanup) in the operations guide for why a dedicated account is used instead of a personal token.
+Copy the printed token for the env file below. [Automated idle workspace cleanup](operations-guide.md#automated-idle-workspace-cleanup) explains why a dedicated account is used instead of a personal token.
 
 ### Install the cleanup service
 
-```bash
-REPO=~/workspace/coder-ddev   # adjust if your repo is elsewhere
+The shipped unit runs as `rfay`, the admin account on coder.ddev.com. It needs no special privileges, only `coder`, `curl`, `jq` and read access to the env file. The commands below use your own account; use another one if you prefer.
 
-# Install the script
+```bash
+REPO=~/workspace/coder-ddev
+
 sudo install -m 755 $REPO/scripts/workspace-lifecycle-cleanup.sh /usr/local/bin/workspace-lifecycle-cleanup
 
-# Create the state directory
+# State directory
 sudo mkdir -p /var/lib/workspace-lifecycle-cleanup
-sudo chown rfay:rfay /var/lib/workspace-lifecycle-cleanup
+sudo chown "$(whoami):" /var/lib/workspace-lifecycle-cleanup
 
-# Create the env file — fill in the token from above and the Mailgun API key.
-# (1Password shared "DDEV" vault → "Mailgun" item → field "coder.ddev.com sending
-# api key". The domain is already a verified Mailgun sending domain — no new
-# Mailgun domain setup or DNS/SPF/DKIM records are needed.)
+# Env file: fill in the janitor token and the Mailgun API key and domain.
 sudo tee /etc/workspace-lifecycle-cleanup.env > /dev/null <<'EOF'
-CODER_URL=https://coder.ddev.com
+CODER_URL=https://coder.example.com
 CODER_SESSION_TOKEN=REPLACE_WITH_WORKSPACE_JANITOR_TOKEN
-MAILGUN_API_KEY=REPLACE_WITH_KEY_FROM_1PASSWORD
-MAILGUN_DOMAIN=coder.ddev.com
+MAILGUN_API_KEY=REPLACE_WITH_MAILGUN_KEY
+MAILGUN_DOMAIN=coder.example.com
 STATE_FILE=/var/lib/workspace-lifecycle-cleanup/state.json
 EOF
 sudo chmod 600 /etc/workspace-lifecycle-cleanup.env
-# The service user must be able to read it for the dry run below
-sudo chown rfay:rfay /etc/workspace-lifecycle-cleanup.env
+# The service user reads it for the dry run below
+sudo chown "$(whoami):" /etc/workspace-lifecycle-cleanup.env
 
-# Install and enable the systemd service + timer
+# systemd service and timer
 sudo install -m 644 $REPO/scripts/workspace-lifecycle-cleanup.service /etc/systemd/system/
 sudo install -m 644 $REPO/scripts/workspace-lifecycle-cleanup.timer /etc/systemd/system/
+sudo sed -i "s/^User=rfay$/User=$(whoami)/" /etc/systemd/system/workspace-lifecycle-cleanup.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now workspace-lifecycle-cleanup.timer
 ```
 
+On coder.ddev.com, the Mailgun key is in the shared DDEV 1Password vault, item "Mailgun", field "coder.ddev.com sending api key", and `coder.ddev.com` is already a verified Mailgun sending domain.
+
 ### Test it
 
 ```bash
-# Dry run as the service user, without touching the timer
-sudo -u rfay bash -c 'set -a; source /etc/workspace-lifecycle-cleanup.env; set +a; /usr/local/bin/workspace-lifecycle-cleanup'
+# Dry run; sends nothing and deletes nothing
+bash -c 'set -a; source /etc/workspace-lifecycle-cleanup.env; set +a; /usr/local/bin/workspace-lifecycle-cleanup'
 
-# Or run the real service unit once, on demand
+# Or run the real service once
 sudo systemctl start workspace-lifecycle-cleanup.service
 sudo journalctl -u workspace-lifecycle-cleanup -q -n50
 ```
 
 ### Notes
 
-- The `[Service]` unit's `User=rfay` only needs to run `coder`, `curl`, and `jq` — no special Linux privileges are required; change it to any account that can read the env file if `rfay` isn't appropriate on a given box.
-- `coder` picks up `CODER_URL`/`CODER_SESSION_TOKEN` directly from the environment — no `coder login` session is needed for the service user.
-- The timer fires daily at 06:17 server time (`RandomizedDelaySec=5m` to avoid a fixed-second thundering herd); check `systemctl list-timers workspace-lifecycle-cleanup.timer` to see the next run.
-- If you rotate the `workspace-janitor` token, update `/etc/workspace-lifecycle-cleanup.env` — no restart needed, it's read fresh on each timer-triggered run.
+- `coder` reads `CODER_URL` and `CODER_SESSION_TOKEN` from the environment, so the service user doesn't need a `coder login` session.
+- The timer runs daily at 06:17 server time, plus a random delay of up to 5 minutes. `systemctl list-timers workspace-lifecycle-cleanup.timer` shows the next run.
+- If you replace the `workspace-janitor` token, update `/etc/workspace-lifecycle-cleanup.env`. Each run reads it again, so nothing needs restarting.
 
----
+## Step 15: Restart workspaces after a host reboot
 
-## Step 15: Restart Workspaces After a Host Reboot
+When the host reboots, Docker restarts each running workspace container by itself, but Sysbox doesn't redo the container's user-namespace ID mapping. Inside those containers, files from the image are owned by `nobody` (65534), so `sudo` fails with `/usr/bin/sudo must be owned by uid 0 and have the setuid bit set` and the workspace shows `start_error`. A plain `docker restart` without a reboot doesn't cause this.
 
-When the host reboots, Docker restarts each running workspace container by itself, but Sysbox does not redo the container's user-namespace ID mapping. Inside those containers, files from the image are owned by `nobody` (65534), so `sudo` fails with `/usr/bin/sudo must be owned by uid 0 and have the setuid bit set` and the workspace shows `start_error`. A plain `docker restart` without a reboot does not cause this.
-
-`coder restart` recreates the container, which fixes it. A oneshot service does that for every running workspace at boot, using the `workspace-janitor` token from Step 14:
+`coder restart` recreates the container, which fixes it. `scripts/restart-workspaces-after-boot.sh` does that for every running workspace at boot, using the `workspace-janitor` token and env file from Step 14. Like the cleanup service, its unit runs as `rfay`; change that to your account.
 
 ```bash
-REPO=~/workspace/coder-ddev   # adjust if your repo is elsewhere
+REPO=~/workspace/coder-ddev
 
 sudo install -m 755 $REPO/scripts/restart-workspaces-after-boot.sh /usr/local/bin/restart-workspaces-after-boot
 sudo install -m 644 $REPO/scripts/restart-workspaces-after-boot.service /etc/systemd/system/
+sudo sed -i "s/^User=rfay$/User=$(whoami)/" /etc/systemd/system/restart-workspaces-after-boot.service
 sudo systemctl daemon-reload
 sudo systemctl enable restart-workspaces-after-boot.service
 ```
 
-Enable it without `--now`: it only needs to run at the next boot. To see which workspaces it would restart, run it without `--force`:
+Enable it without `--now`; it only needs to run at the next boot. To see which workspaces it would restart, run it without `--force`:
 
 ```bash
-sudo -u rfay bash -c 'set -a; source /etc/workspace-lifecycle-cleanup.env; set +a; /usr/local/bin/restart-workspaces-after-boot'
+bash -c 'set -a; source /etc/workspace-lifecycle-cleanup.env; set +a; /usr/local/bin/restart-workspaces-after-boot'
 ```
 
 After a reboot, `sudo journalctl -u restart-workspaces-after-boot -q` shows what it restarted.
 
----
-
 ## Troubleshooting
 
-**Coder service won't start:**
+Coder doesn't start:
 
 ```bash
 journalctl -u coder -n50
-# Check CODER_ACCESS_URL is set and reachable
-# Check PostgreSQL is running if using external DB
+# Check that CODER_ACCESS_URL is set and reachable,
+# and that PostgreSQL is running if you use CODER_PG_CONNECTION_URL
 ```
 
-**Sysbox containers fail to start:**
+Workspace containers fail to start:
 
 ```bash
-sysbox-runc --version          # Verify sysbox is installed
-sudo systemctl status sysbox   # Check sysbox services are running
-docker info | grep -i runtime  # Verify sysbox-runc appears as a runtime
+sysbox-runc --version            # Sysbox is installed
+sudo systemctl status sysbox     # its services are running
+docker info | grep -i runtimes   # sysbox-runc is a Docker runtime
 ```
 
-**Workspaces can't reach Docker:**
+Docker doesn't answer inside a workspace:
 
 ```bash
-# Inside a workspace
-docker ps   # Should work if Sysbox is functioning
-cat /tmp/dockerd.log
+# Inside the workspace
+docker ps
+tail -50 /tmp/dockerd.log
 ```
 
-See [Troubleshooting Guide](./troubleshooting.md) for more.
+See [Troubleshooting](troubleshooting.md) for more.

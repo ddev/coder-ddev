@@ -55,7 +55,7 @@ if git -C "$SEED_DIR" rev-parse --is-bare-repository 2>/dev/null | grep -q true;
   IS_BARE=true
 elif [ ! -d "$SEED_DIR/.git" ]; then
   echo "Error: No git repository found at $SEED_DIR" >&2
-  echo "Run the initial setup first. See docs/admin/server-setup.md." >&2
+  echo "Run the initial setup first. See docs/content/self-hosting/server-setup.md." >&2
   exit 1
 fi
 
