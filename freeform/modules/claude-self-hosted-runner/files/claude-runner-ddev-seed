@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Installed by the claude-self-hosted-runner module. Resets one runner's DDEV
+# global directory from the workspace's ~/.ddev. Usage:
+#   claude-runner-ddev-seed <DDEV_XDG_CONFIG_HOME of the runner>
+# Runs as part of the runner's post-session hook and before every runner
+# start, so never while a session uses the directory (each runner has
+# --capacity 1).
+# Each runner's sessions get DDEV_XDG_CONFIG_HOME set to their own directory,
+# so they don't share a project list or global settings with each other or
+# with the owner's ~/.ddev. Global settings are copied fresh every time: a
+# session's `ddev config global` lasts only for that session, and the owner's
+# changes (router ports, mkcert CA, SSH agent) reach the next one. That
+# matters because the ddev-router and ddev-ssh-agent containers are shared by
+# every session in the workspace, so their settings must match.
+# The project list is kept, so `ddev list` still shows projects an earlier
+# session on this runner left running.
+set -u
+xdg="${1:?usage: claude-runner-ddev-seed <DDEV_XDG_CONFIG_HOME>}"
+src="$HOME/.ddev"
+dst="${xdg%/}/ddev"
+mkdir -p "$dst"
+for item in global_config.yaml commands homeadditions; do
+  rm -rf "${dst:?}/$item"
+  if [ -e "$src/$item" ]; then
+    cp -a "$src/$item" "$dst/"
+  fi
+done
+# Tools DDEV downloads, such as docker-compose. Copied once, to skip the
+# download; DDEV replaces them itself when it needs another version.
+if [ ! -d "$dst/bin" ] && [ -d "$src/bin" ]; then
+  cp -a "$src/bin" "$dst/"
+fi
+exit 0
