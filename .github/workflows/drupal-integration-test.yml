@@ -20,7 +20,7 @@ name: Drupal Integration Tests
 #                             review", targets main (12.x), and has an issue fork
 #                             on git.drupalcode.org. Set this variable in
 #                             GitHub → Settings → Secrets and variables → Actions
-#                             → Variables. See docs/admin/server-setup.md for
+#                             → Variables. See docs/content/self-hosting/server-setup.md for
 #                             the full CI setup procedure.
 #
 # Requires:

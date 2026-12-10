@@ -66,7 +66,7 @@ When writing or reviewing `coder` CLI commands in documentation, **always verify
 
 - `ddev composer create` is **obsolete** — always use `ddev composer create-project <package> .` (note the trailing `.` for current directory)
 - Do **not** pin packages to `:dev-main` (e.g. `package:dev-main`) — omit the version constraint and let Composer resolve it
-- All templates omit `ddev-router` via `ddev config global --omit-containers=ddev-router`; each template uses direct port binding instead
+- drupal-core and drupal-contrib omit `ddev-router` (`ddev config global --omit-containers=ddev-router`) and use direct port binding; freeform keeps the router (on HTTP port 8080) and routes every project through it by Host header
 
 ## Coder Parameter Gotchas
 

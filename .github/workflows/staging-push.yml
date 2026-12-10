@@ -4,7 +4,7 @@ name: Staging Push Validation
 # verify the Coder provider accepts the HCL before any workspace is affected.
 #
 # One-time setup on the test Coder instance:
-#   coder users create --email ci@staging-coder.ddev.com --username ci-bot --login-type none
+#   coder users create --email ci@staging-coder.ddev.com --username ci-bot --login-type password --password "$(openssl rand -base64 36)" > /dev/null
 #   coder users edit-roles ci-bot --roles template-admin --yes
 #   coder tokens create --user ci-bot --lifetime 8760h
 #   Store the token in 1Password at op://test-secrets/TEST_CODER_SESSION_TOKEN/credential

@@ -1,182 +1,161 @@
-# Quickstart: Drupal Development Workspace Setup on coder.ddev.com
+# Drupal Contribution
 
-Cloud-hosted DDEV workspaces for Drupal core and contrib development. Full environment — Drupal core clone, running site, drush — ready when the startup script completes.
+The **drupal-core** and **drupal-contrib** templates set up a Drupal contribution environment for you: the Git checkout, an installed site with Drush, and the issue fork branch if you choose one. When the workspace finishes starting, you can edit code and see the changes in the running site right away.
 
----
+For a Drupal *site* that isn't core or contrib development, use a [freeform workspace](../freeform/recipes.md#drupal-site) instead.
 
-## 1. Log in or request access
+## 1. Sign in
 
-Go to **[coder.ddev.com](https://coder.ddev.com)** and sign in with GitHub. You must belong to an approved GitHub organization to use coder.ddev.com.
-
----
+Sign in at [coder.ddev.com](https://coder.ddev.com/login) with GitHub. Your account needs [access](../getting-started/access.md).
 
 ## 2. Create a workspace
 
-Pick one of the following two guided forms to either load a clean Drupal install, or work on an issue or contrib project.
+Pick one of the two guided forms:
 
 <div class="grid cards" markdown>
 
-- **Guided Drupal Issue picker** (recommended)
+- **Drupal issue picker** (recommended)
 
     ---
 
-    Get started from an issue fork or contrib project using [`ddev-drupal-contrib`](https://github.com/ddev/ddev-drupal-contrib) (or [`ddev-drupal-dev`](https://github.com/amateescu/ddev-drupal-dev) for core issues).
+    Paste a drupal.org issue or project. The picker works out whether it's core or contrib, lists the issue fork's branches, and creates a workspace with that branch checked out.
 
     [Drupal issue picker](https://start.coder.ddev.com/drupal-issue){ .md-button .md-button--primary }
 
-- **Vanilla Drupal Core**
+- **Drupal core**
 
     ---
 
-    Launch into Drupal core on a mainline 10.x, 11.x, or 12.x branch (no contrib modules or issue fork) using the [`ddev-drupal-dev`](https://github.com/amateescu/ddev-drupal-dev) conventional project structure.
+    A clean Drupal core checkout of the 10.x, 11.x or main (12.x) branch, with no issue fork.
 
-    [Drupal core picker](https://start.coder.ddev.com/drupal-core){ .md-button }
+    [Guided Drupal core](https://start.coder.ddev.com/drupal-core){ .md-button }
 
 </div>
 
-On the form, select the appropriate Drupal version and install profile, then launch your workspace in Coder.
+Choose the Drupal version and install profile on the form, then click through to Coder. Coder may ask you to confirm before it creates the workspace.
 
-Inside Coder, you may be asked to "Confirm and Create" to proceed. Clicking "Cancel" drops you into a copy of the selected Coder Workspace template with read-only parameters. Modifying these parameters manually can result in unexpected behaviors and should be avoided. Instead start over on the guided form.
+!!! tip "Start over on the form instead of editing settings in Coder"
+    If you cancel at the confirmation, Coder shows the template's settings form, filled in from the picker. Changing values there can give an inconsistent workspace; go back to the picker instead.
 
-Wait for the startup script to complete. Watch progress in the **Logs** tab.
+The workspace page shows the startup log. Setup clones the code, installs dependencies and installs Drupal, which takes a few minutes.
 
----
+## 3. Open the site and the editor
 
-## 3. Open your environment
+When setup is done, use the buttons on the workspace page:
 
-Once the workspace is running, click **DDEV Web** in the dashboard to open the Drupal site, or **VS Code** to open the editor (VS Code for Web, pre-pointed at `~/drupal-core`).
+- **Drupal Site** opens the installed site. Log in with `admin` / `admin`, or run `ddev launch` in a terminal to get a one-time login link.
+- **VS Code** opens VS Code for Web in the project directory. Open a terminal with **Terminal → New Terminal**.
+- **Mailpit** shows email the site sends.
 
-The running site has the profile you selected in step 2 pre-installed.
+!!! warning "Change the admin password before sharing"
+    The **Public Sharing** setting makes the Drupal site reachable by anyone with the link. If you turn it on, change the `admin` password first.
 
-Admin credentials: `admin` / `admin`  (<em>Please modify if site is shared publicly.</em>)
+## Where the code is
 
----
+=== "Drupal core"
 
-## Code layout
+    ```text
+    ~/drupal-core/           # Drupal core Git clone; edit files here
+    ├── core/                # Drupal core source
+    ├── index.php
+    ├── .ddev/               # DDEV configuration
+    └── composer.local.json  # Local dependencies (Drush, dev modules)
+    ```
 
-### Drupal core development
+    The layout comes from the [`ddev-drupal-dev`](https://github.com/amateescu/ddev-drupal-dev) add-on. Its documentation explains the workflow and the commands it adds.
 
-```
-~/drupal-core/           # Drupal core git clone — edit files here
-├── core/                # Drupal core source
-├── index.php            # Entry point
-├── .ddev/               # DDEV config
-└── composer.local.json  # Local dependencies (drush, dev modules)
-```
+=== "Contrib module or theme"
 
-Edit files directly in `~/drupal-core/` — changes are immediately reflected in the running site.
+    ```text
+    ~/<project>/             # The project's Git clone; edit files here
+    ├── web/                 # Drupal docroot, built by Composer
+    │   └── core/            # Drupal core
+    ├── .ddev/               # DDEV configuration
+    └── composer.json        # The project's own dependencies
+    ```
 
-<div class="cds-announce">
-Read more about the core development workflow and conventions in the <a href="https://github.com/amateescu/ddev-drupal-dev">amateescu/ddev-drupal-dev</a> add-on documentation.
-</div>
+    The layout comes from the [`ddev-drupal-contrib`](https://github.com/ddev/ddev-drupal-contrib) add-on. Its documentation explains the commands it adds, such as `ddev poser` and `ddev symlink-project`.
 
-### Drupal contrib development
+## Common commands
 
-```
-~/module_or_theme_name/  # Drupal contrib project repo — edit files here
-├── web/                 # Drupal docroot.
-├── web/core/            # Drupal core source. (installed via composer)
-├── web/index.php        # Entry point
-├── .ddev/               # DDEV config
-└── composer.json        # Contrib project dependencies
-```
-
-<div class="cds-announce">
-Read more about contrib folder structure and custom ddev contrib commands in the <a href="https://github.com/ddev/ddev-drupal-contrib">ddev/ddev-drupal-contrib</a> add-on documentation.
-</div>
-
----
-
-## Common commands (run in VS Code terminal or `coder ssh <workspace>`)
+Run these in a VS Code terminal, or over SSH with `coder ssh <workspace>` (see [Using the Coder CLI](../workspaces/coder-cli.md)):
 
 ```bash
-# Get a one-time admin login link
-ddev drush uli
-
-# Clear cache
-ddev drush cr
-
-# Run Drupal tests (provided by ddev-drupal-dev add-on)
-ddev phpunit core/modules/node
-
-# Install a contrib module for development
-ddev add-module token
-
-# Open the site in your browser
-ddev launch
-
-# SSH into the web container
-ddev ssh
+ddev launch                  # site URL and a one-time login link
+ddev drush cr                # clear caches
+ddev logs                    # web container logs
+ddev ssh                     # shell in the web container
 ```
 
----
-
-## Working on a Drupal issue
-
-On the [Guided Drupal Issue Picker](https://start.coder.ddev.com/drupal-issue), paste a drupal.org issue URL, issue number, or project URL — it auto-detects whether the issue is for Drupal core or a contrib module/theme, fetches the available branches, and opens a pre-configured workspace with the issue branch already checked out. Entering a project URL (e.g. `drupal.org/project/token`) or bare machine name launches a plain contrib dev workspace without a specific issue.
-
-When working on an issue, the workspace surfaces issue info in several places:
-
-- **Workspace resource page** — the `issue_url` metadata item links directly to the drupal.org issue
-- **`~/WELCOME.txt`** — shows the issue number, title, and URL
-- **Drupal site name** — set to `#NNNN: issue title` during install (visible in the site header)
-
-To push your changes back:
+Drupal core workspaces (from `ddev-drupal-dev`):
 
 ```bash
-cd ~/drupal-core  # or ~/module_or_theme_name
+ddev phpunit core/modules/node     # run tests; add --db=sqlite|mysql|pgsql to pick a database
+ddev add-module token              # clone a contrib module for development
+```
 
-# ... make changes ...
+Contrib workspaces (from `ddev-drupal-contrib`):
 
-# Push to the issue fork (remote is already added by the setup)
+```bash
+ddev phpunit                 # run the project's tests
+ddev phpcs                   # check coding standards
+ddev phpstan                 # static analysis
+```
+
+## Working on an issue
+
+When the workspace was created from an issue, the issue fork's branch is checked out and the issue is linked in three places:
+
+- the **issue_url** item on the workspace page,
+- `~/WELCOME.txt`, which also shows in every new terminal,
+- the site name, for Drupal core workspaces (`#NNNNN: issue title`).
+
+### Push your changes
+
+The setup adds the issue fork as a Git remote: `issue` in Drupal core workspaces, and `issue-<issue number>` in contrib workspaces. Run `git remote -v` to see it.
+
+The remote uses an HTTPS URL, which can fetch but not push without a drupal.org token. To push over SSH instead:
+
+1. Add your workspace's SSH key to your drupal.org account (see [Git and SSH keys](../workspaces/editors-and-ssh.md#git-and-ssh-keys)).
+2. On the drupal.org issue, click **Get push access** if you haven't already.
+3. Point the remote's push URL at SSH and push:
+
+    ```bash
+    cd ~/drupal-core   # or ~/<project>
+    git remote set-url --push issue git@git.drupal.org:issue/drupal-NNNNN.git
+    git push issue HEAD
+    ```
+
+    In a contrib workspace, the remote is `issue-NNNNN` and the URL is `git@git.drupal.org:issue/<project>-NNNNN.git`.
+
+Then open or update the merge request from the issue fork on git.drupalcode.org.
+
+### Start from a workspace without an issue fork
+
+In a clean core or contrib workspace, create the issue fork on the drupal.org issue first, then add it as a remote:
+
+```bash
+cd ~/drupal-core
+git remote add issue git@git.drupal.org:issue/drupal-NNNNN.git
+git checkout -b NNNNN-short-description
+# ...make changes and commit...
 git push issue HEAD
 ```
 
-Then create or update the issue’s associated merge request.
+`git push` prints a link for creating the merge request.
 
-## First contribution workflow (manual)
+## Stopping and starting
 
-If you prefer to set up a core feature branch manually:
-
-```bash
-# In the workspace terminal:
-cd ~/drupal-core
-
-# Create a branch
-git checkout -b my-fix
-
-# ... make changes ...
-
-# Add a fork remote and push
-git remote add fork https://git.drupalcode.org/issue/drupal-NNNNN.git
-git push fork my-fix
-```
-
-Then create a merge request using the link from the output of the prior command.
-
----
-
-## Workspace lifecycle
-
-| Action | Effect |
-|--------|--------|
-| **Stop** workspace | Containers stop; your files persist on disk |
-| **Start** workspace | No reinstall needed; picks up where you left off |
-| **Delete** workspace | All data deleted permanently |
-
----
+Stopping the workspace keeps your code, database and installed site. When you start it again, the workspace starts DDEV for you and doesn't reinstall anything. See [Workspace lifecycle](../workspaces/lifecycle.md) for what persists and when idle workspaces are deleted.
 
 ## Troubleshooting
 
+If the site doesn't come up, check how setup went:
+
 ```bash
-# Check setup status
-cat ~/SETUP_STATUS.txt
-
-# View setup log
-tail -50 /tmp/drupal-setup.log
-
-# Check DDEV status
-ddev describe
+cat ~/SETUP_STATUS.txt          # summary of each setup step
+tail -50 /tmp/drupal-setup.log  # full setup log
+ddev describe                   # project status and URLs
 ```
 
-See also: [full getting-started guide](../getting-started/first-workspace.md) · [DDEV docs](https://docs.ddev.com/) · [Drupal core contribution guide](https://www.drupal.org/contribute/development) · [ddev-drupal-dev add-on](https://github.com/amateescu/ddev-drupal-dev)
+See also [Troubleshooting](../workspaces/troubleshooting.md), the [Drupal contribution guide](https://www.drupal.org/contribute/development) and the [DDEV documentation](https://docs.ddev.com/).
