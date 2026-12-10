@@ -46,6 +46,49 @@ run "single_project_default" {
   }
 }
 
+run "mixed_case_workspace_default" {
+  command = plan
+  variables {
+    enable_adminer = true
+  }
+  override_data {
+    target = data.coder_workspace.me
+    values = { name = "Client-Site14", start_count = 1 }
+  }
+  override_data {
+    target = data.coder_parameter.project_names
+    values = { value = "" }
+  }
+  assert {
+    condition = (
+      coder_agent.main.env["CODER_PROJECT_NAMES"] == "client-site14" &&
+      coder_app.ddev_web["client-site14"].slug == "client-site14" &&
+      coder_app.mailpit["client-site14"].slug == "mailpit-client-site14" &&
+      coder_app.xhgui["client-site14"].slug == "xhgui-client-site14" &&
+      coder_app.adminer["client-site14"].slug == "adminer-client-site14"
+    )
+    error_message = "The workspace-derived project name must agree with DDEV registration and all app URLs."
+  }
+}
+
+run "project_name_field_validation" {
+  command = plan
+  assert {
+    condition = alltrue([
+      for value in ["", "  ", "x", "9", "client-site14", " shop , blog-2 "] :
+      can(regex(data.coder_parameter.project_names.validation[0].regex, value))
+    ])
+    error_message = "Allow a blank default, a single slug or a comma-separated list with optional whitespace."
+  }
+  assert {
+    condition = alltrue([
+      for value in ["Client-Site14", "-shop", "shop-", "my--site", "my_site", "my.site", "my site", ",shop", "shop,", "shop, ,blog", "shop, BadName"] :
+      !can(regex(data.coder_parameter.project_names.validation[0].regex, value))
+    ])
+    error_message = "Reject invalid app slugs and empty entries anywhere in an explicit list."
+  }
+}
+
 run "two_projects" {
   command = plan
   override_data {
