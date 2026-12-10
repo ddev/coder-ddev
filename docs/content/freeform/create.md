@@ -3,7 +3,7 @@
 ## From the web
 
 1. Open [the freeform template](https://coder.ddev.com/templates/coder/freeform/workspace?mode=manual).
-2. Give the workspace a **name**. Use lowercase letters, digits and hyphens, for example `client-site`. The name appears in all of the workspace's URLs.
+2. Give the workspace a **name**, for example `client-site`. The name appears in all of the workspace's URLs.
 3. Fill in the settings described below, or leave the defaults.
 4. Click **Create workspace**. The workspace is usually ready in about a minute; you can watch the startup log on the workspace page.
 
@@ -19,10 +19,10 @@ A comma-separated list of the DDEV projects you plan to run, for example `shop,b
 - a **Mailpit (name)** button for captured email,
 - an **xhgui (name)** button for profiling.
 
-Leave it empty for a single project with the same name as the workspace.
+Leave it empty to register one project using the lowercase workspace name. For example, a workspace named `Client-Site14` registers `client-site14`. Use that lowercase name when you configure DDEV.
 
 !!! warning "Names must match exactly"
-    The name you list here must be exactly the name of the DDEV project (`name:` in `.ddev/config.yaml`, set with `ddev config --project-name=...`). Use lowercase letters, digits and hyphens. If a project isn't listed, its site has no app button and no working URL. `ddev coder-setup` warns you when this happens.
+    The name you list here must be exactly the name of the DDEV project (`name:` in `.ddev/config.yaml`, set with `ddev config --project-name=...`). Use lowercase letters and digits, with single hyphens between them. If a project isn't listed, its site has no app button and no working URL. `ddev coder-setup` warns you when this happens.
 
 ### Public Sharing
 
