@@ -189,6 +189,8 @@ test-templates: sync-shared ## Run Terraform mock unit tests for all templates (
 		echo "--- Testing $$t ---"; \
 		(cd $$t && terraform test) || exit 1; \
 	done
+	@python3 scripts/test_codex_system_config.py
+	@python3 scripts/test_codex_remote.py
 	@echo "All template tests passed."
 
 # --- Documentation (Zensical, same setup as ddev/ddev; published by Read the Docs) ---

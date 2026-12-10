@@ -1,4 +1,5 @@
 data "coder_parameter" "enable_claude_runner" {
+  count        = var.show_parameters ? 1 : 0
   name         = "enable_claude_runner"
   display_name = "Run a Claude Code self-hosted runner"
   description  = <<-EOT
@@ -16,7 +17,10 @@ data "coder_parameter" "enable_claude_runner" {
   order     = var.parameter_order
 }
 
+# Coder preview does not reliably re-evaluate chained count conditions. Keep
+# these fields conditional on agent selection, rather than the mode switch.
 data "coder_parameter" "claude_runner_capacity" {
+  count        = var.show_parameters ? 1 : 0
   name         = "claude_runner_capacity"
   display_name = "Claude Code runner: concurrent sessions"
   description  = "How many sessions this workspace hosts at once, one runner each. They share this workspace's Docker daemon and DDEV; a skill installed for them says how to avoid conflicts. Only takes effect when the runner is enabled."
@@ -31,9 +35,9 @@ data "coder_parameter" "claude_runner_capacity" {
 }
 
 locals {
-  # Compared as strings, not tobool(): see modules/claude-remote-control.
-  enabled     = data.coder_parameter.enable_claude_runner.value == "true"
-  capacity    = try(tonumber(data.coder_parameter.claude_runner_capacity.value), 1)
+  # Accept booleans from the live form and string values from the provider.
+  enabled     = try(tobool(data.coder_parameter.enable_claude_runner[0].value), false)
+  capacity    = try(tonumber(data.coder_parameter.claude_runner_capacity[0].value), 1)
   secret_file = "/home/coder/.claude-runner/environment-secret"
 
   loop_script = templatefile("${path.module}/files/claude-runner-loop.sh.tftpl", {

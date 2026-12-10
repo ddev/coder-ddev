@@ -106,7 +106,7 @@ run "claude_code_disabled_by_default" {
 run "claude_code_enabled" {
   command = plan
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
@@ -150,13 +150,13 @@ run "sharing_enabled" {
 run "claude_code_enabled_skip_permissions" {
   command = plan
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions
+    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions[0]
     values = {
       value = "true"
     }

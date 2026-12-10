@@ -448,11 +448,13 @@ module "vscode-web" {
 }
 
 module "claude_remote_control" {
-  source   = "./modules/claude-remote-control"
-  agent_id = coder_agent.main.id
+  show_parameters = contains(local.selected_coding_agents, "claude")
+  source          = "./modules/claude-remote-control"
+  agent_id        = coder_agent.main.id
 }
 
 module "claude_self_hosted_runner" {
+  show_parameters        = contains(local.selected_coding_agents, "claude")
   source                 = "./modules/claude-self-hosted-runner"
   remote_control_enabled = module.claude_remote_control.enabled
 }
@@ -577,7 +579,8 @@ resource "docker_container" "workspace" {
     "ELECTRON_NO_SANDBOX=1",
   ]
 
-  command = ["sh", "-c", coder_agent.main.init_script]
+  # Only Codex needs prerequisites before concurrent agent scripts start.
+  command = ["sh", "-c", "${local.codex_container_setup}${coder_agent.main.init_script}"]
   restart = "unless-stopped"
 
   security_opts = [

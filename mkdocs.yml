@@ -150,6 +150,7 @@ nav:
   - Freeform:
       - freeform/index.md
       - freeform/create.md
+      - freeform/codex-desktop.md
       - freeform/first-project.md
       - freeform/multiple-projects.md
       - freeform/recipes.md
@@ -169,6 +170,7 @@ nav:
   - Self-Hosting:
       - self-hosting/overview.md
       - self-hosting/server-setup.md
+      - self-hosting/codex-sandbox.md
       - self-hosting/operations-guide.md
       - self-hosting/user-management.md
       - self-hosting/troubleshooting.md

@@ -1,3 +1,8 @@
+override_data {
+  target = data.coder_parameter.coding_agents
+  values = { value = "[\"claude\"]" }
+}
+
 mock_provider "coder" {
   mock_data "coder_workspace" {
     defaults = {
@@ -192,7 +197,7 @@ run "claude_code_disabled_by_default" {
 run "claude_code_enabled" {
   command = plan
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
@@ -218,13 +223,13 @@ run "claude_code_enabled" {
 run "claude_code_enabled_skip_permissions" {
   command = plan
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions
+    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions[0]
     values = {
       value = "true"
     }
@@ -266,13 +271,13 @@ run "claude_runner_disabled_by_default" {
 run "claude_runner_enabled" {
   command = plan
   override_data {
-    target = module.claude_self_hosted_runner.data.coder_parameter.enable_claude_runner
+    target = module.claude_self_hosted_runner.data.coder_parameter.enable_claude_runner[0]
     values = {
       value = "true"
     }
   }
   override_data {
-    target = module.claude_self_hosted_runner.data.coder_parameter.claude_runner_capacity
+    target = module.claude_self_hosted_runner.data.coder_parameter.claude_runner_capacity[0]
     values = {
       value = "3"
     }
@@ -358,13 +363,13 @@ run "claude_runner_enabled" {
 run "claude_runner_refuses_alongside_remote_control" {
   command = plan
   override_data {
-    target = module.claude_self_hosted_runner.data.coder_parameter.enable_claude_runner
+    target = module.claude_self_hosted_runner.data.coder_parameter.enable_claude_runner[0]
     values = {
       value = "true"
     }
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }

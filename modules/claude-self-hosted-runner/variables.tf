@@ -15,3 +15,9 @@ variable "remote_control_enabled" {
   type        = bool
   default     = false
 }
+
+variable "show_parameters" {
+  description = "Whether to expose and enable this Claude integration."
+  type        = bool
+  default     = true
+}

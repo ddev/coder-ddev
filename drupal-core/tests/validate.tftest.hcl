@@ -119,7 +119,7 @@ run "claude_code_enabled" {
     cache_path = "/tmp/mock-cache"
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
@@ -172,13 +172,13 @@ run "claude_code_enabled_skip_permissions" {
     cache_path = "/tmp/mock-cache"
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.enable_claude_code
+    target = module.claude_remote_control.data.coder_parameter.enable_claude_code[0]
     values = {
       value = "true"
     }
   }
   override_data {
-    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions
+    target = module.claude_remote_control.data.coder_parameter.claude_code_skip_permissions[0]
     values = {
       value = "true"
     }
