@@ -329,6 +329,26 @@ sudo systemctl status registry-mirror
 curl http://localhost:5000/v2/_catalog
 ```
 
+### Prune the cache weekly
+
+The mirror never shrinks on its own. Its expiry leaves the cached layers on disk, and every tag ever pulled stays, so the cache grows by each DDEV release and each test image. `/opt/registry/data` is on the root filesystem, so it can fill the disk.
+
+`prune-registry-mirror` stops the mirror, empties its data directory and starts it again. While the mirror is stopped, workspaces pull from Docker Hub directly. Install it with a weekly timer:
+
+```bash
+REPO=~/workspace/coder-ddev
+
+sudo install -m 755 $REPO/scripts/prune-registry-mirror /usr/local/bin/
+sudo install -m 644 $REPO/scripts/prune-registry-mirror.service /etc/systemd/system/
+sudo install -m 644 $REPO/scripts/prune-registry-mirror.timer /etc/systemd/system/
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now prune-registry-mirror.timer
+systemctl list-timers prune-registry-mirror.timer
+```
+
+To prune only when the cache is large, edit `/etc/systemd/system/prune-registry-mirror.service` and add `--min-size-gb 10` to `ExecStart`. To prune now, run `sudo systemctl start prune-registry-mirror.service`; `journalctl -u prune-registry-mirror.service` shows how much it freed.
+
 ## Step 4: Install Sysbox
 
 Sysbox lets each workspace run its own Docker daemon without `--privileged`. It has no apt repository; install the `.deb` package.
@@ -812,6 +832,8 @@ systemctl list-timers drupal-cache-updater.timer
 ```
 
 If the cache isn't at `~/cache/drupal-core-seed` of that user, edit `/etc/systemd/system/drupal-cache-updater.service` and change `ExecStart` to `/usr/local/bin/update-drupal-cache --seed-dir /your/cache/path`.
+
+Each fetch adds a pack file, and `update-drupal-cache` runs `git gc --auto` in the foreground to combine them. Older versions of the script let gc start in the background, where systemd stopped it when the script exited, so the cache grew without limit. If `git -C ~/cache/drupal-core-seed count-objects -vH` shows more than about 50 packs, reinstall the script and its service as above, then run `git -C ~/cache/drupal-core-seed gc` once.
 
 To refresh the cache by hand:
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Empty the registry mirror's pull-through cache
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/prune-registry-mirror
+StandardOutput=journal
+StandardError=journal

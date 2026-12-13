@@ -70,15 +70,22 @@ echo "Bare:           $IS_BARE"
 echo "Started:        $(date)"
 echo ""
 
+# Each fetch writes a new pack, and `git fetch` then starts `git gc --auto`,
+# which normally detaches into the background. Under systemd this script runs
+# as a oneshot unit, and systemd kills everything left in the unit when the
+# script exits, so a detached gc never finished: staging-coder's cache grew
+# to 565 packs and 6 GB (about 340 MB after a gc). Keep gc in the foreground.
+NO_DETACH=(-c gc.autoDetach=false -c maintenance.autoDetach=false)
+
 echo "Fetching Drupal core git objects..."
 if [ "$IS_BARE" = "true" ]; then
   # `git clone --bare` configures no fetch refspec, so a plain
   # `git fetch --all` only writes FETCH_HEAD and leaves every branch where
   # the initial clone put it. Fetch branches and tags into place explicitly.
-  git -C "$SEED_DIR" fetch --prune origin \
+  git "${NO_DETACH[@]}" -C "$SEED_DIR" fetch --prune origin \
     '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
 else
-  git -C "$SEED_DIR" fetch --all --prune
+  git "${NO_DETACH[@]}" -C "$SEED_DIR" fetch --all --prune
 fi
 
 if [ "$IS_BARE" = "false" ]; then

@@ -1,0 +1,97 @@
+#!/bin/bash
+# prune-registry-mirror
+#
+# Empties the pull-through registry mirror's cache (server-setup.md, Step 3).
+#
+# The mirror (registry:3 in proxy mode) never shrinks on its own. Its `ttl`
+# expiry removes a repository's links to blobs but leaves the blob data, and
+# it never removes a tag, so every tag ever pulled (each DDEV release, PR
+# branch and commit tag) keeps its layers. `registry garbage-collect` can't
+# help, because those tags still reference the layers. On staging-coder.ddev.com
+# 768 of 806 cached blobs were more than a week old.
+#
+# The cache holds nothing that can't be pulled again, so this script stops the
+# mirror, deletes its data and starts it again. While it is stopped, Docker
+# daemons that use it fall back to Docker Hub, so pulls keep working.
+#
+# Usage (as root):
+#   prune-registry-mirror [--data-dir PATH] [--min-size-gb N]
+#
+# Options:
+#   --data-dir PATH    The mirror's data directory. Default: /opt/registry/data
+#   --min-size-gb N    Prune only when the data directory is at least N GB.
+#                      Default: 0 (always prune)
+#
+# Install (see docs/content/self-hosting/server-setup.md):
+#   sudo install -m 755 scripts/prune-registry-mirror /usr/local/bin/
+
+set -euo pipefail
+
+DATA_DIR=/opt/registry/data
+MIN_SIZE_GB=0
+SERVICE=registry-mirror
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --data-dir)
+      DATA_DIR="$2"
+      shift 2
+      ;;
+    --min-size-gb)
+      MIN_SIZE_GB="$2"
+      shift 2
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [ "$(id -u)" -ne 0 ]; then
+  echo "Error: run as root" >&2
+  exit 1
+fi
+
+if [ ! -d "$DATA_DIR" ]; then
+  echo "Error: $DATA_DIR does not exist" >&2
+  exit 1
+fi
+
+# Refuse paths that would be disastrous to empty
+case "$(realpath "$DATA_DIR")" in
+  / | /opt | /var | /var/lib | /data | /home | /root)
+    echo "Error: refusing to empty $DATA_DIR" >&2
+    exit 1
+    ;;
+esac
+
+size_kb=$(du -sk "$DATA_DIR" | cut -f1)
+size_gb=$((size_kb / 1024 / 1024))
+echo "Registry mirror data: $DATA_DIR, $((size_kb / 1024)) MB"
+
+if [ "$size_gb" -lt "$MIN_SIZE_GB" ]; then
+  echo "Below --min-size-gb $MIN_SIZE_GB; nothing to do."
+  exit 0
+fi
+
+was_active=false
+if systemctl is-active --quiet "$SERVICE"; then
+  was_active=true
+  echo "Stopping $SERVICE..."
+  systemctl stop "$SERVICE"
+fi
+
+# Start the mirror again even if the delete fails
+restart() {
+  if [ "$was_active" = "true" ]; then
+    echo "Starting $SERVICE..."
+    systemctl start "$SERVICE"
+  fi
+}
+trap restart EXIT
+
+echo "Deleting cached images..."
+find "$DATA_DIR" -mindepth 1 -delete
+
+echo "Freed $((size_kb / 1024)) MB"
