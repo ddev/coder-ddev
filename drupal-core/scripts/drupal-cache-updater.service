@@ -13,8 +13,9 @@ WorkingDirectory=/tmp
 ExecStart=/usr/local/bin/update-drupal-cache
 StandardOutput=journal
 StandardError=journal
-# Allow up to 5 minutes for git fetch
-TimeoutStartSec=300
+# Allow time for git fetch plus the foreground `git gc --auto` it may run.
+# A gc that repacks the whole cache takes a few minutes.
+TimeoutStartSec=1200
 
 [Install]
 WantedBy=multi-user.target

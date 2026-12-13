@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly prune of the registry mirror's pull-through cache
+
+[Timer]
+# Sunday early morning (server time), when few workspaces start
+OnCalendar=Sun *-*-* 04:23:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
