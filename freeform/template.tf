@@ -69,11 +69,15 @@ data "coder_workspace_owner" "me" {}
 data "coder_parameter" "project_names" {
   name         = "project_names"
   display_name = "DDEV project names"
-  description  = "Comma-separated DDEV project names. Each gets its own app button and URL. The DDEV project name must match exactly (case-sensitive). Single project: leave as default (workspace name)."
+  description  = "Enter the exact DDEV project names for the app buttons and URLs, separated by commas. Leave blank to use the lowercase workspace name (for example, Client-Site14 becomes client-site14)."
   type         = "string"
   default      = ""
   mutable      = true
   order        = 1
+  validation {
+    regex = "^\\s*(${local.project_name_pattern}(\\s*,\\s*${local.project_name_pattern})*)?\\s*$"
+    error = "Use lowercase letters, digits and single hyphens between them, for example shop, blog-2. Leave blank to use the lowercase workspace name."
+  }
 }
 
 data "coder_parameter" "share_projects" {
@@ -114,13 +118,16 @@ locals {
   registry_without_version      = replace(var.workspace_image_registry, ":${local.image_version}", "")
   workspace_image_registry_base = replace(local.registry_without_version, ":latest", "")
 
+  # Each project name is also a Coder app slug.
+  project_name_pattern = "[a-z0-9]+(-[a-z0-9]+)*"
+
   # Parse project names from the coder_parameter. Fall back to workspace name when
   # the value is empty or "[]" (the latter comes from the mock in Terraform tests).
   _project_names_raw = trimspace(data.coder_parameter.project_names.value)
   project_names = (
     local._project_names_raw != "" && local._project_names_raw != "[]"
     ? [for s in split(",", local._project_names_raw) : trimspace(s) if trimspace(s) != ""]
-    : [data.coder_workspace.me.name]
+    : [lower(data.coder_workspace.me.name)]
   )
 
   # mock_data in tftest returns "[]" for all parameters regardless of declared
