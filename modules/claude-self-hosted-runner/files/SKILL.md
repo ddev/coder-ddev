@@ -107,15 +107,21 @@ Some test suites start and power off DDEV projects on their own, for
 example the integration tests of `ddev/ddev` (`make testpkg`, `make testcmd`,
 `go test ./pkg/ddevapp/...`), which run `ddev poweroff`. Run those only
 while holding the workspace-wide Docker lock, so two of them never run at
-the same time:
+the same time. It's the same lock that `/ddev:review` and `/ddev:ci-failure`
+take. The label names the repository and your task, such as
+`test-ddev-20261219_rfay_fix_networking`:
 
 ```bash
-flock --exclusive ~/.cache/coder-docker.lock make testpkg TESTARGS="-run TestName"
+ddev-docker-lock acquire test-<repo>-<task>   # run it in the background
+make testpkg TESTARGS="-run TestName"
+ddev-docker-lock release test-<repo>-<task>
 ```
 
-`flock` waits until the lock is free. Tell the user when you have been
-waiting more than a few minutes, rather than waiting silently. Code that
-only compiles or runs unit tests that do not touch Docker needs no lock.
+`acquire` returns once the lock is yours. If it prints `waiting for`, tell
+the user which label holds the lock, rather than waiting silently. Release
+the lock as soon as the Docker work is done, even when it failed; a lock
+that is never released expires after 3 hours. Code that only compiles or
+runs unit tests that do not touch Docker needs no lock.
 
 ## Disk
 
