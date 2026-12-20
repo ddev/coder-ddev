@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Takes or releases the workspace-wide Docker lock that DDEV's agent skills
+# use, so runner sessions, /ddev:review and /ddev:ci-failure all wait for the
+# same lock.
+#   ddev-docker-lock acquire <label>   wait for the lock, then hold it
+#   ddev-docker-lock release <label>   drop it
+#
+# It runs review-lock.sh from the ddev plugin of ddev/agent-skills, which the
+# workspace installs at startup, so there is one implementation of the lock.
+set -euo pipefail
+
+# A runner session reads its own copy of ~/.claude; fall back to ~/.claude
+# when that copy's plugin was removed by a later update.
+for config in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do
+  plugins="$config/plugins/installed_plugins.json"
+  [ -n "$config" ] && [ -f "$plugins" ] || continue
+  while read -r dir; do
+    if [ -f "$dir/skills/review/review-lock.sh" ]; then
+      exec bash "$dir/skills/review/review-lock.sh" "$@"
+    fi
+  done < <(jq -r '.plugins["ddev@ddev-agent-skills"][]?.installPath' "$plugins" 2>/dev/null)
+done
+
+echo "ddev-docker-lock: the ddev plugin from ddev/agent-skills isn't installed. Restart the workspace to install it, and tell the user." >&2
+exit 1

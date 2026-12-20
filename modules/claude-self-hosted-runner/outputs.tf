@@ -63,6 +63,16 @@ output "startup_script" {
         chmod +x ~/.local/bin/claude-shared-docker-guard
         echo '${base64encode(file("${path.module}/files/claude-runner-ddev-seed"))}' | base64 -d > ~/.local/bin/claude-runner-ddev-seed
         chmod +x ~/.local/bin/claude-runner-ddev-seed
+        echo '${base64encode(file("${path.module}/files/ddev-docker-lock"))}' | base64 -d > ~/.local/bin/ddev-docker-lock
+        chmod +x ~/.local/bin/ddev-docker-lock
+        # DDEV's agent skills (/ddev:commit, /ddev:review, /ddev:ci-failure),
+        # installed and updated in ~/.claude, which each session copies.
+        # ddev-docker-lock runs their Docker lock. Failure doesn't stop the runner.
+        {
+          timeout 180 env -u CLAUDE_CONFIG_DIR /home/linuxbrew/.linuxbrew/bin/claude plugin install ddev --marketplace ddev/agent-skills --scope user &&
+            timeout 180 env -u CLAUDE_CONFIG_DIR /home/linuxbrew/.linuxbrew/bin/claude plugin marketplace update ddev-agent-skills &&
+            timeout 180 env -u CLAUDE_CONFIG_DIR /home/linuxbrew/.linuxbrew/bin/claude plugin update ddev@ddev-agent-skills --scope user
+        } >~/.claude-runner/agent-skills.log 2>&1 || echo "Warning: couldn't install DDEV's agent skills, see ~/.claude-runner/agent-skills.log"
         sudo mkdir -p /etc/claude-code/managed-settings.d
         echo '${base64encode(local.managed_settings)}' | base64 -d | sudo tee /etc/claude-code/managed-settings.d/coder-runner.json >/dev/null
         mkcert -install >/dev/null 2>&1 || true

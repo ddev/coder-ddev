@@ -11,7 +11,8 @@
 # does want one.
 #
 # Commands that do this internally, such as ddev/ddev's `make testpkg`, aren't
-# matched; the skill has them take the workspace-wide flock instead.
+# matched; the skill has them take the workspace-wide lock instead, with
+# ddev-docker-lock.
 set -uo pipefail
 
 input="$(cat)"
