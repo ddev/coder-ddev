@@ -3,11 +3,11 @@ locals {
     claude = "Claude Code"
     codex  = "Codex CLI"
   }
-  selected_coding_agents      = toset(jsondecode(data.coder_parameter.coding_agents.value))
-  coding_agent_directory      = local.workspace_home
-  codex_remote_enabled        = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_remote_control[0].value), false)
-  codex_skip_permissions      = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_skip_permissions[0].value), false)
-  codex_permission_flag       = local.codex_skip_permissions ? " --skip-permissions" : ""
+  selected_coding_agents = toset(jsondecode(data.coder_parameter.coding_agents.value))
+  coding_agent_directory = local.workspace_home
+  codex_remote_enabled   = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_remote_control[0].value), false)
+  codex_skip_permissions = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_skip_permissions[0].value), false)
+  codex_permission_flag  = local.codex_skip_permissions ? " --skip-permissions" : ""
   # The container, including /etc, is recreated on each start, so the file only needs writing.
   codex_system_config         = "default_permissions = \":danger-full-access\"\napproval_policy = \"never\"\n"
   codex_system_config_command = local.codex_skip_permissions ? "printf '%s' '${base64encode(local.codex_system_config)}' | base64 -d | sudo -n install -D -m 0644 /dev/stdin /etc/codex/config.toml; " : ""
