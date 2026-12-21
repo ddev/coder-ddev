@@ -73,7 +73,9 @@ RUN if id -u ubuntu > /dev/null 2>&1; then \
 # Install additional utilities
 RUN apt-get update && \
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+  bubblewrap \
   python3 \
+  python3-websocket \
   jq \
   bzip2 \
   yamllint && \

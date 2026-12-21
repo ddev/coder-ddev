@@ -32,6 +32,16 @@ Off by default, so only you can open your sites. Turn it on to let anyone with t
 
 Choose which extensions VS Code for Web installs. You can also install more extensions from the Extensions view at any time; they stay installed across restarts.
 
+### Coding agents
+
+Select **Claude Code**, **Codex CLI**, both, or neither. Claude Code is selected by default. Each agent's settings appear only when it is selected. Deselecting an agent hides its apps after a restart but doesn't uninstall it or delete its data.
+
+Selecting Codex adds a **Codex** button that opens Codex in `/home/coder`. Sign in on first use.
+
+**Codex: dangerously skip permissions** is on by default, because Codex's own sandbox can't start on the Coder hosts. See [Permissions](codex-desktop.md#permissions).
+
+**Codex: remote control** is off by default. Turn it on to chat with Codex from the ChatGPT desktop app, then click **Connect Codex** to sign in and pair. See [Connect Codex Remote](codex-desktop.md).
+
 ### Enable Claude Code remote control
 
 Off by default. Turn it on to control Claude Code running in this workspace from [claude.ai/code](https://claude.ai/code) or the Claude mobile app. **Claude Code: skip permission prompts** passes `--dangerously-skip-permissions`. See [Claude Code](../workspaces/ai-tools.md#claude-code-remote-control).
