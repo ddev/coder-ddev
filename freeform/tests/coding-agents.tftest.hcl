@@ -58,7 +58,7 @@ run "codex_permissions_off" {
     values = { value = "false" }
   }
   assert {
-    condition     = !local.codex_skip_permissions && !strcontains(coder_app.codex[0].command, "--skip-permissions")
+    condition     = !local.codex_skip_permissions && !strcontains(coder_app.codex[0].command, "--skip-permissions") && !strcontains(local.codex_container_setup, "/etc/codex")
     error_message = "Turning the switch off must keep Codex's own sandbox and approvals."
   }
 }
@@ -90,8 +90,8 @@ run "codex_system_defaults_before_agent" {
     values = { value = "true" }
   }
   assert {
-    condition     = startswith(local.codex_system_config_command, "printf '%s' '${filebase64("${path.module}/codex-system-config.sh")}' | base64 -d | sudo -n bash -s -- 'true'")
-    error_message = "Opting in must supply the defaults helper with true for container startup."
+    condition     = strcontains(local.codex_container_setup, "install -D -m 0644 /dev/stdin /etc/codex/config.toml; ") && strcontains(local.codex_system_config, "approval_policy = \"never\"")
+    error_message = "Skipping permissions must write Codex's full-access defaults before the agent starts."
   }
 }
 
@@ -202,7 +202,7 @@ run "home_ready_before_agent" {
     values = { value = "[\"codex\"]" }
   }
   assert {
-    condition     = startswith(docker_container.workspace[0].command[2], "sudo chown coder:coder /home/coder; ") && local.codex_container_setup == "sudo chown coder:coder /home/coder; ${local.codex_system_config_command}; "
+    condition     = startswith(docker_container.workspace[0].command[2], "sudo chown coder:coder /home/coder; ") && endswith(local.codex_container_setup, "; ")
     error_message = "The bind-mounted home must be writable before the agent starts, and a setup failure must not stop the agent from starting."
   }
 }

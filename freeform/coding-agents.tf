@@ -8,8 +8,10 @@ locals {
   codex_remote_enabled        = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_remote_control[0].value), false)
   codex_skip_permissions      = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_skip_permissions[0].value), false)
   codex_permission_flag       = local.codex_skip_permissions ? " --skip-permissions" : ""
-  codex_system_config_command = "printf '%s' '${filebase64("${path.module}/codex-system-config.sh")}' | base64 -d | sudo -n bash -s -- '${local.codex_skip_permissions}'"
-  codex_container_setup       = contains(local.selected_coding_agents, "codex") ? "sudo chown coder:coder /home/coder; ${local.codex_system_config_command}; " : ""
+  # The container, including /etc, is recreated on each start, so the file only needs writing.
+  codex_system_config         = "default_permissions = \":danger-full-access\"\napproval_policy = \"never\"\n"
+  codex_system_config_command = local.codex_skip_permissions ? "printf '%s' '${base64encode(local.codex_system_config)}' | base64 -d | sudo -n install -D -m 0644 /dev/stdin /etc/codex/config.toml; " : ""
+  codex_container_setup       = contains(local.selected_coding_agents, "codex") ? "sudo chown coder:coder /home/coder; ${local.codex_system_config_command}" : ""
   codex_remote_source         = "printf '%s' '${filebase64("${path.module}/codex-remote.py")}' | base64 -d"
   codex_remote_arguments      = "\"$(printf '%s' '${base64encode(data.coder_workspace.me.name)}' | base64 -d)\" \"$(printf '%s' '${base64encode(local.coding_agent_directory)}' | base64 -d)\" '${data.coder_workspace.me.id}'"
   codex_helper_command        = "python3 -u \"$HOME/.local/lib/ddev-freeform/codex-remote.py\""
@@ -70,7 +72,6 @@ module "codex" {
   version             = "5.5.0"
   agent_id            = coder_agent.main.id
   workdir             = local.coding_agent_directory
-  codex_version       = "0.175.0"
   manage_config       = false
   pre_install_script  = <<-EOT
     #!/usr/bin/env bash

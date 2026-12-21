@@ -43,4 +43,4 @@ default_permissions = ":danger-full-access"
 approval_policy = "never"
 ```
 
-Your own `~/.codex/config.toml` and permission choices in the desktop app take precedence. Turning the switch off removes `/etc/codex/config.toml` on the next restart, unless someone else has changed it.
+Your own `~/.codex/config.toml` and permission choices in the desktop app take precedence. Turning the switch off takes effect on the next restart.
