@@ -19,10 +19,10 @@ A comma-separated list of the DDEV projects you plan to run, for example `shop,b
 - a **Mailpit (name)** button for captured email,
 - an **xhgui (name)** button for profiling.
 
-Leave it empty to register one project using the lowercase workspace name. For example, a workspace named `Client-Site14` registers `client-site14`. Use that lowercase name when you configure DDEV.
+Leave it empty to register one project using the lowercase workspace name. For example, a workspace named `Client-Site14` registers `client-site14`. DDEV can keep the original `Client-Site14` project name.
 
-!!! warning "Names must match exactly"
-    The name you list here must be exactly the name of the DDEV project (`name:` in `.ddev/config.yaml`, set with `ddev config --project-name=...`). Use lowercase letters and digits, with single hyphens between them. If a project isn't listed, its site has no app button and no working URL. `ddev coder-setup` warns you when this happens.
+!!! warning "Names must match the DDEV project"
+    Each name you list must match the DDEV project's name (`name:` in `.ddev/config.yaml`, set with `ddev config --project-name=...`), lowercased and with dots and underscores turned into hyphens. For example, list `client-site14` for a project named `Client-Site14` or `client_site14`. Use lowercase letters and digits, with single hyphens between them. If a project isn't listed, its site has no app button and no working URL. `ddev coder-setup` warns you when this happens and names the value to add.
 
 ### Public Sharing
 

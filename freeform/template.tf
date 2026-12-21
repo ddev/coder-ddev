@@ -69,7 +69,7 @@ data "coder_workspace_owner" "me" {}
 data "coder_parameter" "project_names" {
   name         = "project_names"
   display_name = "DDEV project names"
-  description  = "Enter the exact DDEV project names for the app buttons and URLs, separated by commas. Leave blank to use the lowercase workspace name (for example, Client-Site14 becomes client-site14)."
+  description  = "Enter the DDEV project names for the app buttons and URLs, separated by commas, in lowercase with hyphens for dots and underscores. Leave blank to use the lowercase workspace name (for example, Client-Site14 becomes client-site14)."
   type         = "string"
   default      = ""
   mutable      = true
