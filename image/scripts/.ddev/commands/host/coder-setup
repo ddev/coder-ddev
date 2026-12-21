@@ -117,12 +117,14 @@ if ! grep -qF ".ddev/docker-compose.coder-describe.yaml" ~/.config/git/ignore 2>
   echo "✓ Added .ddev/docker-compose.coder-describe.yaml to ~/.config/git/ignore"
 fi
 
-# Warn if this project's name isn't in the registered project list.
-if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "${DDEV_SITENAME:-}" ]; then
+# Warn if this project's name isn't in the registered project list. Routing
+# uses the slug (lowercase, dots and underscores as hyphens), so a project named
+# Client-Site14 or client_site matches a registered client-site14 or client-site.
+if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$_SLUG" ]; then
   IFS=',' read -ra _registered <<< "$CODER_PROJECT_NAMES"
   _found=false
   for _name in "${_registered[@]}"; do
-    if [ "$(echo "$_name" | tr -d ' ')" = "$DDEV_SITENAME" ]; then
+    if [ "$(echo "$_name" | tr -d ' ')" = "$_SLUG" ]; then
       _found=true
       break
     fi
@@ -131,7 +133,7 @@ if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "${DDEV_SITENAME:-}" ]; then
     echo ""
     echo "⚠️  WARNING: DDEV project name '$DDEV_SITENAME' is not in the registered project list: $CODER_PROJECT_NAMES"
     echo "   Routing will not work until this project name is added."
-    echo "   Edit the workspace and update the 'DDEV project names' parameter to include '$DDEV_SITENAME',"
+    echo "   Edit the workspace and update the 'DDEV project names' parameter to include '$_SLUG',"
     echo "   then restart the workspace to create the matching app button."
   fi
 fi
