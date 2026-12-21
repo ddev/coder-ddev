@@ -274,15 +274,19 @@ def ensure_starter_chat(client, name, directory, workspace_id, project_id=None):
 
 def quiet_command(*arguments, directory, show_errors=False):
     # stdout may carry pairing details, so it is never printed. With
-    # show_errors, stderr is printed on failure so startup logs say why.
+    # show_errors, stderr is printed on failure so startup logs say why,
+    # without the daemon's JSON progress lines.
     result = subprocess.run(
         ["codex", *arguments], cwd=directory, stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE if show_errors else subprocess.DEVNULL,
         text=True, timeout=45,
     )
-    if result.returncode != 0 and show_errors and result.stderr and result.stderr.strip():
-        print(result.stderr.strip(), file=sys.stderr, flush=True)
+    if result.returncode != 0 and show_errors and result.stderr:
+        lines = [line for line in result.stderr.splitlines()
+                 if line.strip() and not line.lstrip().startswith("{")]
+        if lines:
+            print("\n".join(lines), file=sys.stderr, flush=True)
     return result.returncode == 0
 
 

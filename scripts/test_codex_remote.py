@@ -382,6 +382,18 @@ class QuietCommandTests(unittest.TestCase):
         self.assertEqual(errors, "websocket refused\n")
         self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
 
+    def test_failure_drops_json_progress_lines(self):
+        stderr = ('Installing daemon\n'
+                  '{"stage":"process_spawn","outcome":"succeeded"}\n'
+                  '{"event":"process_spawned"}\n'
+                  'Error: the connection is errored.\n')
+        completed = subprocess.CompletedProcess([], 1, stdout=None, stderr=stderr)
+        errors = io.StringIO()
+        with patch.object(remote.subprocess, "run", return_value=completed), \
+             contextlib.redirect_stderr(errors):
+            self.assertFalse(remote.quiet_command("remote-control", "start", directory="/tmp", show_errors=True))
+        self.assertEqual(errors.getvalue(), "Installing daemon\nError: the connection is errored.\n")
+
     def test_success_and_default_stay_quiet(self):
         self.assertEqual(self.run_quiet(0, True)[:2], (True, ""))
         result, errors, kwargs = self.run_quiet(1, False)
