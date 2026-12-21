@@ -367,5 +367,27 @@ helper.main()
                 self.assertEqual(errors, b'')
 
 
+class QuietCommandTests(unittest.TestCase):
+    def run_quiet(self, returncode, show_errors):
+        completed = subprocess.CompletedProcess([], returncode, stdout=None, stderr="websocket refused\n")
+        errors = io.StringIO()
+        with patch.object(remote.subprocess, "run", return_value=completed) as run, \
+             contextlib.redirect_stderr(errors):
+            result = remote.quiet_command("remote-control", "start", directory="/tmp", show_errors=show_errors)
+        return result, errors.getvalue(), run.call_args.kwargs
+
+    def test_failure_prints_stderr_when_requested(self):
+        result, errors, kwargs = self.run_quiet(1, True)
+        self.assertFalse(result)
+        self.assertEqual(errors, "websocket refused\n")
+        self.assertEqual(kwargs["stdout"], subprocess.DEVNULL)
+
+    def test_success_and_default_stay_quiet(self):
+        self.assertEqual(self.run_quiet(0, True)[:2], (True, ""))
+        result, errors, kwargs = self.run_quiet(1, False)
+        self.assertEqual((result, errors), (False, ""))
+        self.assertEqual(kwargs["stderr"], subprocess.DEVNULL)
+
+
 if __name__ == "__main__":
     unittest.main()

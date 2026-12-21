@@ -1,22 +1,17 @@
-# Codex sandbox prerequisites
+# Codex sandbox
 
-Freeform installs Ubuntu's `bubblewrap` package when Codex is selected, using the registry module's pre-install hook. This runs on workspace starts, including when a recreated container uses an older base image. No image release is required for this template-level dependency. When the default-off skip-permissions switch remains off, the post-install hook checks the sandbox without sending a model prompt or changing the user's Codex configuration. With the switch on, the terminal launcher uses workspace isolation, the template supplies system permission defaults inside the workspace, and the probe is explicitly skipped. Desktop-created chats can inherit those defaults, subject to client and user overrides; verify their effective permissions. See [Codex permission modes](../freeform/codex-desktop.md#permission-modes).
+Codex runs each command in a [bubblewrap](https://github.com/containers/bubblewrap) sandbox unless it is told not to. The workspace image includes `bubblewrap`, but on Ubuntu 24.04 hosts the sandbox still fails inside a Sysbox workspace:
 
-AppArmor policy and namespace restrictions are enforced by the **Coder Docker host's kernel**, shared by its Sysbox workspaces. Installing packages inside a workspace does not necessarily load a host policy. The template must not disable AppArmor, change shared-host sysctls or mount host security interfaces to fix an individual workspace.
-
-## Ubuntu host profile
-
-OpenAI documents a targeted bubblewrap profile for Ubuntu 24.04 in its [sandbox prerequisites](https://developers.openai.com/codex/concepts/sandboxing#prerequisites). On a host affected by the unprivileged user-namespace restriction, an administrator should inspect existing profiles and audit denials before installing or replacing a policy. Apply the profile on the Docker host, not in the workspace terminal.
-
-Verify from a workspace as its normal `coder` user:
-
-```bash
-bwrap --version
-codex sandbox -- /usr/bin/true
+```text
+bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted
 ```
 
-The second command must exit successfully. If it still fails, inspect the host's AppArmor audit log at that time to identify the denying profile and capability. Choosing the explicit full-access mode uses workspace isolation instead; it does not establish that Codex sandboxing works. Keep global unprivileged-user-namespace restrictions unchanged when applying this targeted profile. Host policy changes require administrator review because they can affect other workspaces.
+The host's `kernel.apparmor_restrict_unprivileged_userns = 1` blocks the user namespace bubblewrap needs, and nothing inside the workspace can change that. This is why Freeform's **Codex: dangerously skip permissions** switch is on by default: the workspace container is the isolation boundary instead.
 
-## What has been tested
+If you want Codex's sandbox to work, an administrator can install the bubblewrap AppArmor profile from OpenAI's [sandbox prerequisites](https://developers.openai.com/codex/concepts/sandboxing#prerequisites) on each Docker host. This has not been tested on coder.ddev.com. Don't disable AppArmor or change the user-namespace sysctl globally to work around it, since that affects every workspace on the host.
 
-In a user-created Ubuntu 24.04 Sysbox workspace, installing bubblewrap removed the missing-package condition but the sandbox probe still failed with `Failed RTM_NEWADDR: Operation not permitted`. The workspace reported an enabled unprivileged-user-namespace restriction, and did not expose a loaded AppArmor profile interface. Desktop SSH access worked independently of that failure. The host profile remedy above is documented by OpenAI but has not yet been verified on this deployment.
+To check from a workspace, with the switch off:
+
+```bash
+codex sandbox -- /usr/bin/true
+```

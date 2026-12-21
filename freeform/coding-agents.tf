@@ -9,7 +9,7 @@ locals {
   codex_skip_permissions      = contains(local.selected_coding_agents, "codex") && try(tobool(data.coder_parameter.codex_skip_permissions[0].value), false)
   codex_permission_flag       = local.codex_skip_permissions ? " --skip-permissions" : ""
   codex_system_config_command = "printf '%s' '${filebase64("${path.module}/codex-system-config.sh")}' | base64 -d | sudo -n bash -s -- '${local.codex_skip_permissions}'"
-  codex_container_setup       = contains(local.selected_coding_agents, "codex") ? "sudo chown coder:coder /home/coder && ${local.codex_system_config_command} && " : ""
+  codex_container_setup       = contains(local.selected_coding_agents, "codex") ? "sudo chown coder:coder /home/coder; ${local.codex_system_config_command}; " : ""
   codex_remote_source         = "printf '%s' '${filebase64("${path.module}/codex-remote.py")}' | base64 -d"
   codex_remote_arguments      = "\"$(printf '%s' '${base64encode(data.coder_workspace.me.name)}' | base64 -d)\" \"$(printf '%s' '${base64encode(local.coding_agent_directory)}' | base64 -d)\" '${data.coder_workspace.me.id}'"
   codex_helper_command        = "python3 -u \"$HOME/.local/lib/ddev-freeform/codex-remote.py\""
@@ -20,7 +20,7 @@ locals {
 data "coder_parameter" "coding_agents" {
   name         = "coding_agents"
   display_name = "Coding agents"
-  description  = "Choose optional agent integrations. Claude is selected by default to preserve existing workspace settings. Removing an integration hides its apps and startup hooks; it does not uninstall binaries or delete saved data."
+  description  = "Choose which coding agents to set up. Deselecting one hides its apps and settings; it does not uninstall it or delete its data."
   type         = "list(string)"
   form_type    = "multi-select"
   default      = jsonencode(["claude"])
@@ -41,19 +41,7 @@ data "coder_parameter" "codex_remote_control" {
   display_name = "Codex: remote control"
   # Workspace data is unknown in Coder's creation preview and would hide the whole description.
   description = <<-EOT
-    Control Codex in this workspace from the ChatGPT desktop app. Codex works with this workspace's files, tools and DDEV projects while you chat on your computer.
-
-    **Extra setup required:** after the workspace starts and Codex finishes installing, click **Connect Codex** on the Coder workspace page. Keep the tab open while you sign in. The same tab then displays your desktop pairing code. You do not need to run terminal commands or configure SSH on your computer.
-
-    **Connect your desktop:** in the ChatGPT desktop app on your computer, open **Settings > Connections > Control other devices** and add this workspace using the pairing code from **Connect Codex**. Complete sign-in with the same ChatGPT account and workspace on both sides.
-
-    **Workspace project:** the template creates a project named after your workspace, rooted at `/home/coder`, and prepares an empty starter chat with the workspace name. This is the same starting folder used by Claude Remote, ready before any DDEV site exists. No prompt is sent and no model work starts during setup.
-
-    **Start chatting:** open **Codex** on the Coder workspace page and send your first message. After pairing, find the chat in **Recent** in your desktop app and continue there. Empty chats do not appear in Recent yet. To start a desktop chat, open a new chat and click the current environment above the message box. Choose **Remote**, select your workspace, then **Choose project**. On first use, choose **New remote project** and select your workspace folder. Several chats can use that project.
-
-    **Organize your desktop:** create a sidebar section with a name of your choice, then drag the chat from **Recent** into it. Sections organize your chat list; they do not change the chat's working folder or remote environment. The workspace project is not added to the desktop sidebar automatically.
-
-    Remote Control starts again on subsequent workspace starts once signed in. The workspace must be running and connected. Requires ChatGPT sign-in and a desktop app with Remote Control support. The separate **Codex: dangerously skip permissions** switch controls workspace permission defaults. Disabling Remote Control does not revoke paired devices.
+    Chat in the ChatGPT desktop app while Codex works in this workspace. After the workspace starts, click **Connect Codex** to sign in and get a pairing code for the desktop app. See [Connect Codex Remote](https://docs.coder.ddev.com/freeform/codex-desktop/).
   EOT
   type        = "bool"
   form_type   = "switch"
@@ -67,13 +55,11 @@ data "coder_parameter" "codex_skip_permissions" {
   name         = "codex_skip_permissions"
   display_name = "Codex: dangerously skip permissions"
   description  = <<-EOT
-    Allow Codex to run commands without approval prompts or its own sandbox. It relies on the workspace container for isolation and can access everything available to the workspace user, including projects, databases, credentials and sudo.
-
-    Applies to the **Codex** terminal button and supplies Full access defaults for new remote chats when the system configuration is template-managed. Independent system configuration is preserved. Desktop choices and user/project settings can override those defaults; check the permissions control in a new desktop chat. Turning this off takes effect after a workspace restart and does not reset permissions already granted to existing chats.
+    Run Codex commands without approval prompts or its own sandbox, relying on the workspace container for isolation. On by default because Codex's sandbox cannot start on the Coder hosts, so each command would otherwise fail once and then wait for an approval review. Takes effect on restart.
   EOT
   type         = "bool"
   form_type    = "switch"
-  default      = "false"
+  default      = "true"
   mutable      = true
   order        = 22
 }
@@ -89,6 +75,7 @@ module "codex" {
   pre_install_script  = <<-EOT
     #!/usr/bin/env bash
     set -euo pipefail
+    # The workspace image includes both packages; this covers older image versions.
     packages=()
     if ! command -v bwrap >/dev/null 2>&1; then
       packages+=(bubblewrap)
@@ -115,16 +102,12 @@ module "codex" {
     chmod 600 "$helper_file"
     mv -f -- "$helper_file" "$helper_dir/codex-remote.py"
     if [ '${local.codex_skip_permissions}' = 'true' ]; then
-      echo "Codex terminal permission bypass is enabled."
-      echo "System defaults are applied only to template-managed configuration; check the container startup messages."
-      echo "Skipping the sandbox probe. Check effective desktop permissions; client and user overrides still apply."
+      echo "Codex permission bypass is enabled; skipping the sandbox check."
     elif output=$(codex sandbox -- /usr/bin/true 2>&1); then
       echo "Codex sandbox check passed."
     else
       printf 'Codex sandbox check failed:\n%s\n' "$output"
-      echo "Ask the Coder host administrator to check the bubblewrap AppArmor profile and user namespaces."
-      echo "The opt-in skip-permissions switch uses workspace isolation instead; check that desktop chats inherit Full access or select it explicitly."
-      echo "Codex remains installed for login and connection setup; sandboxed commands may fail."
+      echo "Sandboxed commands will fail and need approval to rerun. See https://docs.coder.ddev.com/self-hosting/codex-sandbox/"
     fi
     ${local.codex_remote_startup}
   EOT

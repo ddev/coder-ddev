@@ -11,6 +11,7 @@ import time
 import tempfile
 from pathlib import Path
 import subprocess
+import sys
 import uuid
 
 
@@ -271,11 +272,18 @@ def ensure_starter_chat(client, name, directory, workspace_id, project_id=None):
         return state["threadId"]
 
 
-def quiet_command(*arguments, directory):
-    return subprocess.run(
+def quiet_command(*arguments, directory, show_errors=False):
+    # stdout may carry pairing details, so it is never printed. With
+    # show_errors, stderr is printed on failure so startup logs say why.
+    result = subprocess.run(
         ["codex", *arguments], cwd=directory, stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=45,
-    ).returncode == 0
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE if show_errors else subprocess.DEVNULL,
+        text=True, timeout=45,
+    )
+    if result.returncode != 0 and show_errors and result.stderr and result.stderr.strip():
+        print(result.stderr.strip(), file=sys.stderr, flush=True)
+    return result.returncode == 0
 
 
 def main():
@@ -348,8 +356,8 @@ def connect(args):
                         return 1
                     continue
                 break
-        if not quiet_command("remote-control", "start", directory=args.directory):
-            print("Remote control could not start. Run codex remote-control start in the workspace terminal for details.")
+        if not quiet_command("remote-control", "start", directory=args.directory, show_errors=True):
+            print("Remote control could not start; the error is shown above.")
             return failure_status
     except (OSError, subprocess.TimeoutExpired):
         print("Codex setup did not finish. Wait for installation or sign-in to finish, then reopen Connect Codex.")

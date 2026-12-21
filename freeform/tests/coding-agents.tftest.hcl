@@ -42,8 +42,24 @@ run "codex_only" {
     error_message = "Remote control must remain opt-in, with no background startup by default."
   }
   assert {
-    condition     = data.coder_parameter.codex_skip_permissions[0].default == "false" && !local.codex_skip_permissions && !strcontains(coder_app.codex[0].command, "--skip-permissions")
-    error_message = "Codex must never bypass permissions unless explicitly selected."
+    condition     = data.coder_parameter.codex_skip_permissions[0].default == "true"
+    error_message = "Codex should default to workspace isolation, since its sandbox cannot start on Coder hosts."
+  }
+}
+
+run "codex_permissions_off" {
+  command = plan
+  override_data {
+    target = data.coder_parameter.coding_agents
+    values = { value = "[\"codex\"]" }
+  }
+  override_data {
+    target = data.coder_parameter.codex_skip_permissions[0]
+    values = { value = "false" }
+  }
+  assert {
+    condition     = !local.codex_skip_permissions && !strcontains(coder_app.codex[0].command, "--skip-permissions")
+    error_message = "Turning the switch off must keep Codex's own sandbox and approvals."
   }
 }
 
@@ -186,8 +202,8 @@ run "home_ready_before_agent" {
     values = { value = "[\"codex\"]" }
   }
   assert {
-    condition     = startswith(docker_container.workspace[0].command[2], "sudo chown coder:coder /home/coder && ")
-    error_message = "The bind-mounted home must be writable before the agent launches concurrent module scripts."
+    condition     = startswith(docker_container.workspace[0].command[2], "sudo chown coder:coder /home/coder; ") && local.codex_container_setup == "sudo chown coder:coder /home/coder; ${local.codex_system_config_command}; "
+    error_message = "The bind-mounted home must be writable before the agent starts, and a setup failure must not stop the agent from starting."
   }
 }
 
