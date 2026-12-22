@@ -290,6 +290,11 @@ def quiet_command(*arguments, directory, show_errors=False):
     return result.returncode == 0
 
 
+def use_workspace_ssh_agent():
+    """Coder apps and startup scripts skip ~/.bashrc, which sets this in shells."""
+    os.environ.setdefault("SSH_AUTH_SOCK", str(Path.home() / ".ssh-agent-relay/agent.sock"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["start", "pair", "launch"])
@@ -298,6 +303,7 @@ def main():
     parser.add_argument("workspace_id")
     parser.add_argument("--skip-permissions", action="store_true")
     args = parser.parse_args()
+    use_workspace_ssh_agent()
     if args.mode == "launch":
         return launch(args.name, args.directory, args.workspace_id, args.skip_permissions)
     if args.mode == "pair":

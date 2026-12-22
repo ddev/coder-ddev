@@ -26,6 +26,10 @@ The **Codex** button opens the starter chat when you have no saved chats, and ot
 
 Several chats can run at once. They share the workspace's files, Docker and DDEV databases.
 
+## SSH keys
+
+Codex uses the workspace SSH agent: your own agent when you have one forwarded (VS Code, `coder ssh -A`), otherwise your Coder key. See [Git and SSH keys](../workspaces/editors-and-ssh.md#git-and-ssh-keys) to add that key to your Git host.
+
 ## Restarts and turning it off
 
 Once you're signed in, Remote Control starts again on each workspace start. If it can't start, the Codex post-install log shows the error.
