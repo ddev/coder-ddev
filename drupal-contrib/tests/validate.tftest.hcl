@@ -173,6 +173,10 @@ run "user_startup_hook" {
     condition     = strcontains(coder_agent.main.startup_script, "nohup setsid ~/.coder-startup.sh")
     error_message = "startup script must run the optional ~/.coder-startup.sh user hook, detached"
   }
+  assert {
+    condition     = strcontains(coder_agent.main.startup_script, "nohup setsid /usr/local/bin/install-homebrew-packages")
+    error_message = "startup script must bring the Homebrew volume up to date with the image, detached"
+  }
 }
 
 run "ssh_agent_relay" {

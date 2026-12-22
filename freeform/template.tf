@@ -316,6 +316,12 @@ resource "coder_agent" "main" {
 
     ${file("${path.module}/gopls-mcp-setup.sh")}
 
+    # Bring this workspace's Homebrew volume up to date with the image.
+    # Detached, because an install can take minutes.
+    if [ -x /usr/local/bin/install-homebrew-packages ]; then
+      nohup setsid /usr/local/bin/install-homebrew-packages > /tmp/homebrew-packages.log 2>&1 < /dev/null &
+    fi
+
     # Ensure yq and linuxbrew are in PATH for this session
     export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"
 

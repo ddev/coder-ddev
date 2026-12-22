@@ -327,7 +327,7 @@ The `image/Dockerfile` builds the base workspace image:
 5. **Global npm tools** - TypeScript
 6. **Docker daemon** - `docker-ce`, `docker-ce-cli`, `containerd`, systemd for Sysbox
 7. **Terraform and DDEV** - from the official apt repositories (apt.releases.hashicorp.com, pkg.ddev.com)
-8. **Homebrew (Linuxbrew)** - `bats-core`, `bats-support`, `bats-assert`, `go`, `golangci-lint`, `gopls`, `shellcheck`, `actionlint`, `bk` (Buildkite CLI), `yq`
+8. **Homebrew (Linuxbrew)** - `bats-core`, `bats-support`, `bats-assert`, `go`, `golangci-lint`, `gopls`, `shellcheck`, `actionlint`, `bk` (Buildkite CLI), `yq`. Add packages to `image/homebrew-packages`, not the Dockerfile: on each workspace start, `image/install-homebrew-packages` installs the listed packages that an existing `/home/linuxbrew` volume lacks, and upgrades the rest (except `claude-code@latest`) when the image has a new Homebrew build
 
 ### Important Build Notes
 - User `coder` gets passwordless sudo: `coder ALL=(ALL) NOPASSWD:ALL`
