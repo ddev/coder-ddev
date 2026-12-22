@@ -187,6 +187,26 @@ class LifecycleTests(unittest.TestCase):
         self.assertIn("Sign-in did not finish", output.getvalue())
 
 
+class SshAgentTests(unittest.TestCase):
+    def test_every_mode_gives_codex_the_workspace_agent(self):
+        relay = "/home/test/.ssh-agent-relay/agent.sock"
+        for mode in ("start", "pair", "launch"):
+            for environment, expected in (({}, relay), ({"SSH_AUTH_SOCK": "/other"}, "/other")):
+                seen = []
+
+                def record(*_):
+                    seen.append(os.environ.get("SSH_AUTH_SOCK"))
+                    return 0
+
+                with self.subTest(mode=mode, environment=environment), \
+                     patch("sys.argv", ["codex-remote.py", mode, "workspace", "/tmp", "workspace-id"]), \
+                     patch.dict(os.environ, {"HOME": "/home/test", **environment}, clear=True), \
+                     patch.object(remote, "launch", record), patch.object(remote, "connect", record), \
+                     patch.object(remote, "wait_for_tab_close"):
+                    self.assertEqual(remote.main(), 0)
+                    self.assertEqual(seen, [expected])
+
+
 class LauncherTests(unittest.TestCase):
     def test_history_controls_picker_and_permissions_for_both_paths(self):
         for saved in (False, True):
