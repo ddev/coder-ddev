@@ -71,6 +71,6 @@ docker system prune           # remove unused containers, networks and images
 
 You have passwordless `sudo`, but system packages installed with `apt-get` disappear when the workspace stops. Prefer:
 
-- **Homebrew**: `brew install <package>`. It persists.
+- **Homebrew**: `brew install <package>`. It persists. When a workspace moves to a new image, it installs the image's new Homebrew packages and upgrades the ones it has, in the background. The log is `/tmp/homebrew-packages.log`. It doesn't touch packages you installed yourself, unless they are dependencies, or restore ones you uninstalled. For Claude Code, see [Keeping Claude Code up to date](ai-tools.md#keeping-claude-code-up-to-date).
 - **npm global packages**: `npm install -g <package>`. They go to `~/.npm-global` and persist.
 - **Tools inside DDEV**: add them to the project's web container with `webimage_extra_packages` in `.ddev/config.yaml` or a [custom Dockerfile](https://docs.ddev.com/en/stable/users/extend/customizing-images/). This also keeps them with the project for everyone else.

@@ -1,0 +1,12 @@
+actionlint
+bats-core
+bats-core/bats-core/bats-assert
+bats-core/bats-core/bats-file
+bats-core/bats-core/bats-support
+buildkite/buildkite/bk@3
+claude-code@latest
+go
+golangci-lint
+gopls
+shellcheck
+yq

@@ -198,21 +198,16 @@ ENV HOMEBREW_CACHE=/home/linuxbrew/.cache/Homebrew
 
 USER coder
 RUN /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-RUN mkdir -p "$HOMEBREW_CACHE" && /home/linuxbrew/.linuxbrew/bin/brew install \
-  actionlint \
-  bats-core \
-  bats-core/bats-core/bats-assert \
-  bats-core/bats-core/bats-file \
-  bats-core/bats-core/bats-support \
-  buildkite/buildkite/bk@3 \
-  claude-code@latest \
-  go \
-  golangci-lint \
-  gopls \
-  shellcheck \
-  yq
+COPY homebrew-packages /usr/local/share/coder-ddev/homebrew-packages
+RUN mkdir -p "$HOMEBREW_CACHE" && \
+  xargs /home/linuxbrew/.linuxbrew/bin/brew install < /usr/local/share/coder-ddev/homebrew-packages
 
 USER root
+# Identifies this Homebrew build. install-homebrew-packages compares the copy in
+# the image with the one in the workspace's volume to notice a new image.
+RUN date +%s > /usr/local/share/coder-ddev/homebrew-build && \
+  install -d -o coder -g coder /home/linuxbrew/.coder-ddev && \
+  install -o coder -g coder -m 644 /usr/local/share/coder-ddev/homebrew-build /home/linuxbrew/.coder-ddev/
 # Every process in the workspace gets this PATH, including ones no shell
 # started: the Coder agent, its apps, tmux and Claude Code's Bash tool.
 # ~/.bashrc returns early in non-interactive shells, so its PATH lines don't
@@ -220,6 +215,9 @@ USER root
 ENV PATH="/home/coder/.local/bin:/home/coder/.npm-global/bin:${PATH}:/home/linuxbrew/.linuxbrew/bin"
 # Kept for scripts that reset PATH to the system default.
 RUN ln -sf /home/linuxbrew/.linuxbrew/bin/yq /usr/local/bin/yq
+
+# Each template's startup script runs this, see the file.
+COPY install-homebrew-packages /usr/local/bin/install-homebrew-packages
 
 # Copy scripts last — changes here are frequent and should not bust the
 # expensive layers above (Node, Docker, DDEV, Homebrew).

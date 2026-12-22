@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Bring the Homebrew packages of an existing workspace up to date with the
+# image. Docker fills the persistent /home/linuxbrew volume from the image only
+# once, so later images can't add or upgrade packages there.
+#
+# Missing packages are installed, unless they were there on an earlier start:
+# then the user removed them. A newly built image also upgrades the others.
+set -euo pipefail
+
+image_dir="${1:-/usr/local/share/coder-ddev}"
+root="${2:-/home/linuxbrew}"
+brew="$root/.linuxbrew/bin/brew"
+list="$image_dir/homebrew-packages"
+seen="$root/.coder-ddev/homebrew-packages"
+mkdir -p "$root/.coder-ddev"
+touch "$seen"
+
+failed=0
+upgrade=()
+while IFS= read -r package; do
+  name="${package##*/}"
+  if [ -d "$root/.linuxbrew/Cellar/$name" ] || [ -d "$root/.linuxbrew/Caskroom/$name" ]; then
+    # Claude Code can be starting right now, and an upgrade deletes its binary.
+    [ "$name" = "claude-code@latest" ] || upgrade+=("$package")
+  elif grep -qxF "$package" "$seen"; then
+    continue
+  else
+    echo "Installing $package"
+    # brew must not read the package list from stdin.
+    if ! "$brew" install "$package" < /dev/null; then
+      echo "Could not install $package; the next workspace start tries again"
+      failed=1
+      continue
+    fi
+  fi
+  grep -qxF "$package" "$seen" || echo "$package" >> "$seen"
+done < "$list"
+
+if [ "${#upgrade[@]}" -gt 0 ] && ! cmp -s "$image_dir/homebrew-build" "$root/.coder-ddev/homebrew-build"; then
+  echo "New workspace image, upgrading: ${upgrade[*]}"
+  if "$brew" upgrade "${upgrade[@]}" < /dev/null; then
+    cp "$image_dir/homebrew-build" "$root/.coder-ddev/homebrew-build"
+  else
+    echo "Could not upgrade every package; the next workspace start tries again"
+    failed=1
+  fi
+fi
+exit "$failed"

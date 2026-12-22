@@ -97,6 +97,10 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 ```
 
+### Adding Homebrew Packages
+
+Add the package to `homebrew-packages`, one per line. The image build installs the list. Existing workspaces keep their own `/home/linuxbrew` volume, so `install-homebrew-packages` adds missing packages and upgrades the others when they start on the new image.
+
 ### Changing Node.js Version
 
 Update the NodeSource setup in Dockerfile:
@@ -157,6 +161,8 @@ The Dockerfile uses a multi-layer strategy for efficient caching:
 image/
 ├── Dockerfile           # Image build instructions
 ├── README.md            # This file
+├── homebrew-packages    # Homebrew packages in the image
+├── install-homebrew-packages  # Updates existing workspaces at start
 └── scripts/             # Files embedded in image
     ├── .ddev/
     │   └── global_config.yaml  # DDEV global configuration
