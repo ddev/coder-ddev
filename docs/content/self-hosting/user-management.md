@@ -47,7 +47,7 @@ New accounts get the Member role and can use every template.
 
 ### Access on coder.ddev.com
 
-coder.ddev.com lets in members of the `ddev` GitHub organization, of the `coder-ddev-com` organization, and of the organizations of DDEV sponsors at $100 a month or more. The list is `CODER_OAUTH2_GITHUB_ALLOWED_ORGS` in [Server setup](server-setup.md), which also explains how to add a sponsor organization.
+coder.ddev.com lets in members of the `ddev` GitHub organization, of the `coder-ddev-com` organization, and of the organizations of DDEV sponsors at $100 a month or more. The list is `access/allowed-orgs.txt` in the [coder-ddev repository](https://github.com/ddev/coder-ddev), and [Server setup](server-setup.md#access-policy-on-coderddevcom) explains how to change it.
 
 `coder-ddev-com` is the access list for individuals. To let someone in:
 

@@ -1,0 +1,124 @@
+#!/bin/bash
+# update-allowed-orgs
+#
+# Applies access/allowed-orgs.txt from the main branch of ddev/coder-ddev to
+# this Coder server: writes CODER_OAUTH2_GITHUB_ALLOWED_ORGS to its own
+# environment file, and restarts Coder only if the list changed. If Coder
+# doesn't start with the new list, the script puts the old one back.
+#
+# Usage (as root):
+#   update-allowed-orgs [--check] [--file PATH]
+#
+# Options:
+#   --check        Print what would change, and change nothing
+#   --file PATH    Read the list from a file, not from GitHub
+#
+# Install (see docs/content/self-hosting/server-setup.md):
+#   sudo install -m 755 scripts/update-allowed-orgs /usr/local/bin/
+
+set -euo pipefail
+
+LIST_URL="${LIST_URL:-https://raw.githubusercontent.com/ddev/coder-ddev/main/access/allowed-orgs.txt}"
+CONFIG_DIR="${CONFIG_DIR:-/etc/coder.d}"
+ENV_FILE="${CONFIG_DIR}/allowed-orgs.env"
+VAR=CODER_OAUTH2_GITHUB_ALLOWED_ORGS
+# Without these, maintainers and invited individuals could not sign in
+REQUIRED_ORGS="ddev coder-ddev-com"
+
+check=false
+file=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --check)
+      check=true
+      shift
+      ;;
+    --file)
+      file="${2:?--file needs a path}"
+      shift 2
+      ;;
+    *)
+      echo "Unknown argument: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [ -n "$file" ]; then
+  list=$(cat "$file")
+else
+  list=$(curl -fsS --retry 3 --max-time 30 "$LIST_URL")
+fi
+
+# Drop comments, blank lines and surrounding spaces
+orgs=$(sed -E 's/#.*//; s/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d' <<< "$list")
+
+if bad=$(grep -vE '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$' <<< "$orgs"); then
+  echo "Error: not a GitHub organization name: ${bad}" >&2
+  exit 1
+fi
+if duplicates=$(sort -f <<< "$orgs" | uniq -di | grep .); then
+  echo "Error: listed more than once: ${duplicates}" >&2
+  exit 1
+fi
+for org in $REQUIRED_ORGS; do
+  if ! grep -qxF "$org" <<< "$orgs"; then
+    echo "Error: the list must contain ${org}" >&2
+    exit 1
+  fi
+done
+
+# The last value wins, as in systemd: this script's file is read after coder.env
+current=$(cat "${CONFIG_DIR}/coder.env" "$ENV_FILE" 2>/dev/null | sed -nE "s/^${VAR}=//p" | tail -n 1 | tr -d "\"'" | tr ',' '\n' || true)
+changes=$(diff <(sort <<< "$current" | sed '/^$/d') <(sort <<< "$orgs") | sed -nE 's/^< /  remove /p; s/^> /  add /p' || true)
+
+if [ -n "$changes" ]; then
+  echo "Changes to the allowed organizations:"
+  echo "$changes"
+else
+  echo "The allowed organizations are up to date"
+fi
+if [ "$check" = "true" ]; then
+  exit 0
+fi
+
+# Write the file on the first run even if the list is the same
+if [ -z "$changes" ] && [ -f "$ENV_FILE" ]; then
+  exit 0
+fi
+
+env_files=$(systemctl show coder --property=EnvironmentFiles)
+if [[ "$env_files" != *"$ENV_FILE"* ]]; then
+  echo "Error: the coder service does not read ${ENV_FILE}. Add the drop-in from server-setup.md first." >&2
+  exit 1
+fi
+
+previous=""
+if [ -f "$ENV_FILE" ]; then
+  previous=$(cat "$ENV_FILE")
+fi
+write_env() {
+  # Replace the file in one step, so Coder never reads half of it
+  printf '%s\n' "$1" > "${ENV_FILE}.new"
+  chmod 644 "${ENV_FILE}.new"
+  mv "${ENV_FILE}.new" "$ENV_FILE"
+}
+
+write_env "# Written by update-allowed-orgs, don't edit. Change access/allowed-orgs.txt in ddev/coder-ddev.
+${VAR}=$(paste -sd, <<< "$orgs")"
+
+# The service is Type=notify, so restart returns after Coder is ready
+echo "Restarting Coder..."
+if ! systemctl restart coder; then
+  echo "Error: Coder did not start with the new list. Putting the old one back." >&2
+  if [ -n "$previous" ]; then
+    write_env "$previous"
+  else
+    # An empty file leaves the value from coder.env in place
+    write_env "# update-allowed-orgs failed here"
+  fi
+  systemctl reset-failed coder || true
+  systemctl restart coder
+  exit 1
+fi
+echo "Done"

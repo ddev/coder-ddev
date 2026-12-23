@@ -717,47 +717,53 @@ coder.ddev.com lets these GitHub organizations sign up:
 - `coder-ddev-com`, the access list for individuals. Adding someone to it needs no Coder restart; see [User management](user-management.md#access-on-coderddevcom).
 - The organizations of DDEV sponsors who give $100 or more per month. Every member of a sponsor's organization can sign in. In-kind sponsors (MacStadium, JetBrains) aren't included.
 
+The list is `access/allowed-orgs.txt` in this repository. Once a day, `update-allowed-orgs` on each server reads it from `main`. If it changed, the script writes it to `/etc/coder.d/allowed-orgs.env` and restarts Coder. Workspaces keep running during the restart. If Coder doesn't start with the new list, the script puts the old one back.
+
+Coder checks the organizations each time someone signs in with GitHub. Someone who is already signed in keeps their session until it expires.
+
+To add or remove a sponsor organization:
+
+1. Find the organization's name on the sponsor's GitHub profile, or ask them. Coder compares names case-sensitively, and `gh api orgs/<name> --jq .login` prints the exact spelling.
+2. Open a PR that changes `access/allowed-orgs.txt`. CI checks that every organization exists. The file is public, so leave out sponsors who don't want to be named.
+3. After the merge, wait for the daily run, or apply it now on staging-coder.ddev.com and coder.ddev.com:
+
+    ```bash
+    sudo systemctl start update-allowed-orgs
+    journalctl -u update-allowed-orgs -n 20
+    ```
+
+4. Tell a new sponsor, using the [sponsor notification template](https://github.com/ddev/coder-ddev/blob/main/docs/content/self-hosting/coder-ddev-com/sponsor-notification.md).
+
+Not every sponsor has a GitHub organization. Offer to invite their people one by one to `coder-ddev-com`, as [User management](user-management.md#access-on-coderddevcom) describes. Do the same for sponsors who don't want to be named.
+
+#### Install the updater
+
+Do this on staging-coder.ddev.com first. `$REPO` is the path of your coder-ddev clone.
+
 ```bash
-CODER_OAUTH2_GITHUB_ALLOWED_ORGS=ddev,coder-ddev-com,tag1consulting,upsun,platformsh,Institute-for-Advanced-Studies,CPS-IT,redfinsolutions,Lullabot,b13,pixelandtonic,Cambrico,centarro,8mylez,dkd,liip,i-gelb,FameHelsinki,Gizra,mobilistics,OPTASY,passbolt,vaersaagod,affinitybridge,AGILEDROP,NPO-Applications-GmbH,AtenDesignGroup
+sudo install -m 755 $REPO/scripts/update-allowed-orgs /usr/local/bin/
+sudo install -m 644 $REPO/scripts/update-allowed-orgs.service /etc/systemd/system/
+sudo install -m 644 $REPO/scripts/update-allowed-orgs.timer /etc/systemd/system/
+
+# Make Coder read the script's file after coder.env, so its value wins
+sudo mkdir -p /etc/systemd/system/coder.service.d/
+printf '[Service]\nEnvironmentFile=-/etc/coder.d/allowed-orgs.env\n' \
+  | sudo tee /etc/systemd/system/coder.service.d/allowed-orgs.conf
+sudo systemctl daemon-reload
+
+# Compare the server's current list with the repository. This changes nothing.
+sudo update-allowed-orgs --check
 ```
 
-| Sponsor | GitHub organization | Source |
-| --- | --- | --- |
-| Tag1 | `tag1consulting` | invoiced |
-| Upsun | `upsun` | invoiced |
-| Platform.sh (Upsun predecessor) | `platformsh` | invoiced |
-| Institute for Advanced Studies | `Institute-for-Advanced-Studies` (unconfirmed) | invoiced |
-| CPS-IT | `CPS-IT` | invoiced |
-| Redfin Solutions | `redfinsolutions` | invoiced + featured |
-| Lullabot | `Lullabot` | invoiced |
-| B13 | `b13` | invoiced + featured |
-| Pixel & Tonic (Craft CMS) | `pixelandtonic` | invoiced + featured |
-| Cambrico | `Cambrico` | invoiced + featured |
-| Centarro | `centarro` | invoiced + featured |
-| 8mylez | `8mylez` | invoiced |
-| dkd Internet Service GmbH | `dkd` | GitHub Sponsors |
-| Liip | `liip` | GitHub Sponsors |
-| i-gelb GmbH | `i-gelb` | featured |
-| Fame Helsinki | `FameHelsinki` | featured |
-| Gizra | `Gizra` | featured |
-| mobilistics GmbH | `mobilistics` | featured |
-| OPTASY | `OPTASY` | featured |
-| Passbolt | `passbolt` | featured |
-| Værsågod | `vaersaagod` | featured |
-| Affinity Bridge | `affinitybridge` | featured |
-| Agiledrop | `AGILEDROP` | featured |
-| NPO Applications GmbH | `NPO-Applications-GmbH` | featured |
-| Aten Design Group | `AtenDesignGroup` | featured |
+If `--check` shows an organization that must not lose access, add it to `access/allowed-orgs.txt` with a PR first. Then apply the list and turn on the timer:
 
-The `Institute-for-Advanced-Studies` organization exists but has no public name or description; confirm with an operator that it's the right one. Sponsors without a known GitHub organization (LetsTalk, Amedick Sommer, Pottkinder GmbH) get access through individual `coder-ddev-com` membership.
+```bash
+sudo update-allowed-orgs
+sudo systemctl enable --now update-allowed-orgs.timer
+systemctl list-timers update-allowed-orgs.timer
+```
 
-To add a sponsor organization:
-
-1. Find the organization's slug on the sponsor's GitHub profile, or ask them. `gh api orgs/<slug> --jq '.login'` prints the slug if the organization exists.
-2. On staging-coder.ddev.com, append the slug to `CODER_OAUTH2_GITHUB_ALLOWED_ORGS` in `/etc/coder.d/coder.env` and run `sudo systemctl restart coder`.
-3. Ask someone from the organization to sign in to staging-coder.ddev.com, then make the same change on coder.ddev.com.
-4. Add the organization to the table above.
-5. Tell the sponsor, using the [sponsor notification template](https://github.com/ddev/coder-ddev/blob/main/docs/content/self-hosting/coder-ddev-com/sponsor-notification.md).
+Sign in with GitHub to check it. Then set `CODER_OAUTH2_GITHUB_ALLOWED_ORGS=ddev,coder-ddev-com` in `/etc/coder.d/coder.env`. Coder uses that value only if `allowed-orgs.env` is missing.
 
 ### Fix certificate permissions and test renewal
 
