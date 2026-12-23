@@ -41,34 +41,33 @@ name: Integration Tests
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# Docs-only changes skip this workflow: docs-check.yml covers them, and a
-# docs PR has no reason to queue heavy workspaces on the shared staging box.
-# A mixed change still runs, because paths-ignore skips only when every
-# changed file matches.
+# Changes that can't affect a workspace skip this workflow: the staging box is
+# shared, so don't queue heavy workspaces on it for nothing. For each file, the last
+# matching pattern decides, and one file that counts is enough to run. New
+# top-level paths count until they are listed here. From scripts/, CI uses only
+# ci-*; the rest runs on the Coder servers.
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'drupal-core/**'
-      - 'drupal-contrib/**'
-      - 'docs/**'
-      - '*.md'
-      - '*/README.md'
-      - 'mkdocs.yml'
-      - '.readthedocs.yaml'
-      - '.markdownlint.jsonc'
-      - '.linkspector.yml'
+    paths: &paths
+      - '**'
+      - '!drupal-core/**'
+      - '!drupal-contrib/**'
+      - '!docs/**'
+      - '!*.md'
+      - '!*/README.md'
+      - '!mkdocs.yml'
+      - '!.readthedocs.yaml'
+      - '!.markdownlint.jsonc'
+      - '!.linkspector.yml'
+      - '!access/**'
+      - '!.claude/**'
+      - '!scripts/**'
+      - 'scripts/ci-*'
+      - '!.github/workflows/**'
+      - '.github/workflows/integration-test.yml'
   pull_request:
-    paths-ignore:
-      - 'drupal-core/**'
-      - 'drupal-contrib/**'
-      - 'docs/**'
-      - '*.md'
-      - '*/README.md'
-      - 'mkdocs.yml'
-      - '.readthedocs.yaml'
-      - '.markdownlint.jsonc'
-      - '.linkspector.yml'
+    paths: *paths
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
