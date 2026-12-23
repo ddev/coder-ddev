@@ -29,7 +29,6 @@ liip
 Lullabot
 mobilistics
 NPO-Applications-GmbH
-OPTASY
 passbolt
 # Craft CMS
 pixelandtonic
