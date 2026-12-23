@@ -1,0 +1,34 @@
+name: Check allowed organizations
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "access/**"
+      - "scripts/*allowed-orgs*"
+      - "scripts/test_update_allowed_orgs.py"
+      - ".github/workflows/allowed-orgs.yml"
+  pull_request:
+    paths: *paths
+  schedule:
+    # Weekly, because an organization can be renamed or deleted
+    - cron: "37 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  allowed-orgs:
+    name: Allowed organizations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Test the update script
+        run: python3 -m unittest discover -s scripts -p 'test_update_allowed_orgs.py'
+
+      - name: Check that every organization exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: scripts/check-allowed-orgs.sh

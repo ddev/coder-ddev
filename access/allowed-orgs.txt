@@ -1,0 +1,38 @@
+# GitHub organizations whose members can sign in to coder.ddev.com, one per line.
+# Coder compares names case-sensitively, so spell each one as GitHub shows it.
+# The servers fetch this file from main once a day, see
+# docs/content/self-hosting/server-setup.md, "Access policy on coder.ddev.com".
+#
+# This file is public. Don't add a sponsor who doesn't want to be named: invite
+# their people to the coder-ddev-com organization instead.
+
+# DDEV maintainers, and the access list for individuals
+ddev
+coder-ddev-com
+
+# Sponsors at $100 a month or more
+8mylez
+affinitybridge
+AGILEDROP
+AtenDesignGroup
+b13
+Cambrico
+centarro
+CPS-IT
+dkd
+FameHelsinki
+Gizra
+i-gelb
+# Unconfirmed: this organization has no public name, see issue #135
+Institute-for-Advanced-Studies
+liip
+Lullabot
+mobilistics
+NPO-Applications-GmbH
+OPTASY
+passbolt
+# Craft CMS
+pixelandtonic
+redfinsolutions
+tag1consulting
+vaersaagod

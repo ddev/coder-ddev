@@ -1,0 +1,10 @@
+[Unit]
+Description=Apply the allowed GitHub organizations from ddev/coder-ddev to Coder
+Wants=network-online.target
+After=network-online.target coder.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/update-allowed-orgs
+StandardOutput=journal
+StandardError=journal
