@@ -29,7 +29,6 @@ Institute-for-Advanced-Studies
 liip
 Lullabot
 mobilistics
-NPO-Applications-GmbH
 passbolt
 # Craft CMS
 pixelandtonic
