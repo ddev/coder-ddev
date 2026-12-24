@@ -22,6 +22,7 @@ CPS-IT
 dkd
 FameHelsinki
 Gizra
+guavestudios
 i-gelb
 # Unconfirmed: this organization has no public name, see issue #135
 Institute-for-Advanced-Studies
