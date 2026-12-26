@@ -31,6 +31,34 @@ if [ -n "${DDEV_SITENAME:-}" ]; then
   _SLUG=$(echo "$DDEV_SITENAME" | tr '[:upper:]' '[:lower:]' | tr '._' '--' | tr -s '-')
 fi
 
+# A site URL named after the project needs a coder_app, which the template only
+# creates for registered names. Other projects use Coder's port URL instead.
+_REGISTERED=true
+if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$_SLUG" ]; then
+  case ",$(echo "$CODER_PROJECT_NAMES" | tr -d ' ')," in
+    *",${_SLUG},"*) ;;
+    *) _REGISTERED=false ;;
+  esac
+fi
+
+# The port URL reaches the web container's host port directly, so that port must
+# not change between starts. Keep one that is already configured. Otherwise derive
+# it from the project's path, below the ports DDEV and the kernel pick at random.
+_WEB_PORT=""
+if [ "$_REGISTERED" = "false" ] && [ -n "${VSCODE_PROXY_URI:-}" ]; then
+  for _file in .ddev/config.yaml .ddev/config.*.yaml; do
+    [ -f "$_file" ] || continue
+    _port=$(yq e '.host_webserver_port // ""' "$_file")
+    if [ -n "$_port" ]; then _WEB_PORT="$_port"; fi
+  done
+  if [ -z "$_WEB_PORT" ]; then
+    _WEB_PORT=$((10000 + $(pwd | cksum | cut -d' ' -f1) % 10000))
+    while [ -n "$(ss -ltnH "sport = :${_WEB_PORT}")" ]; do
+      _WEB_PORT=$((_WEB_PORT + 1))
+    done
+  fi
+fi
+
 # external_url_template/external_urls make 'ddev start', 'ddev describe',
 # 'ddev list' and 'ddev launch' show Coder URLs instead of *.ddev.site. Any router
 # port is reachable at Coder's port-forwarding URL, which coder-routes routes with
@@ -40,11 +68,23 @@ fi
 _EXTERNAL_URLS=""
 if [ -n "$_WORKSPACE" ] && [ -n "$_OWNER" ] && [ -n "$_DOMAIN" ] && [ -n "$_SLUG" ]; then
   _SUFFIX="--${_WORKSPACE}--${_OWNER}.${_DOMAIN}"
+  _ROUTER_PORT="8080"
+  _WEB_URL="https://${_SLUG}${_SUFFIX}"
+  if [ -n "$_WEB_PORT" ]; then
+    # DDEV looks the site's URL up by the project's router port.
+    _ROUTER_PORT=$(ddev describe -j 2>/dev/null | jq -r '.raw.router_http_port // empty') || true
+    _ROUTER_PORT="${_ROUTER_PORT:-8080}"
+    _WEB_URL="https://${_WEB_PORT}--${_AGENT}${_SUFFIX}"
+  fi
   _EXTERNAL_URLS="external_url_template: \"https://{{port}}--${_AGENT}${_SUFFIX}\"
 external_urls:
-  \"8080\": \"https://${_SLUG}${_SUFFIX}\"
+  \"${_ROUTER_PORT}\": \"${_WEB_URL}\"
   \"8025\": \"https://mailpit-${_SLUG}${_SUFFIX}\"
   \"8143\": \"https://xhgui-${_SLUG}${_SUFFIX}\""
+  if [ -n "$_WEB_PORT" ]; then
+    _EXTERNAL_URLS="host_webserver_port: \"${_WEB_PORT}\"
+${_EXTERNAL_URLS}"
+  fi
 fi
 
 cat > .ddev/config.coder.yaml << EOF
@@ -99,7 +139,7 @@ services:
   web:
     x-ddev:
       describe-url-port: |
-        https://${_SLUG}${_SUFFIX}
+        ${_WEB_URL}
         Mailpit: https://mailpit-${_SLUG}${_SUFFIX}
       describe-info: "Use: ddev launch"
 EOF
@@ -117,24 +157,18 @@ if ! grep -qF ".ddev/docker-compose.coder-describe.yaml" ~/.config/git/ignore 2>
   echo "✓ Added .ddev/docker-compose.coder-describe.yaml to ~/.config/git/ignore"
 fi
 
-# Warn if this project's name isn't in the registered project list. Routing
-# uses the slug (lowercase, dots and underscores as hyphens), so a project named
-# Client-Site14 or client_site matches a registered client-site14 or client-site.
-if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$_SLUG" ]; then
-  IFS=',' read -ra _registered <<< "$CODER_PROJECT_NAMES"
-  _found=false
-  for _name in "${_registered[@]}"; do
-    if [ "$(echo "$_name" | tr -d ' ')" = "$_SLUG" ]; then
-      _found=true
-      break
-    fi
-  done
-  if [ "$_found" = "false" ]; then
-    echo ""
+if [ "$_REGISTERED" = "false" ]; then
+  echo ""
+  if [ -n "${_WEB_URL:-}" ] && [ -n "$_WEB_PORT" ]; then
+    echo "'$DDEV_SITENAME' is not a registered project name ($CODER_PROJECT_NAMES), so its site uses a port URL:"
+    echo "   $_WEB_URL"
+    echo "   This works without restarting the workspace. The project's Mailpit and xhgui URLs don't work."
+    echo "   For those, an app button and a named URL, add '$_SLUG' to the workspace's 'DDEV project names'"
+    echo "   parameter, restart the workspace, then run 'ddev coder-setup' and 'ddev restart' again."
+  else
     echo "⚠️  WARNING: DDEV project name '$DDEV_SITENAME' is not in the registered project list: $CODER_PROJECT_NAMES"
-    echo "   Routing will not work until this project name is added."
-    echo "   Edit the workspace and update the 'DDEV project names' parameter to include '$_SLUG',"
-    echo "   then restart the workspace to create the matching app button."
+    echo "   Routing will not work until '$_SLUG' is added to the workspace's 'DDEV project names' parameter"
+    echo "   and the workspace is restarted."
   fi
 fi
 

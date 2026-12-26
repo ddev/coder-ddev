@@ -14,7 +14,7 @@ Work through these in order:
 
 1. **Is the project running?** Run `ddev list`. If not, `ddev start` in the project directory.
 2. **Did you run `ddev coder-setup`?** Without it, the workspace has no route to the project. Run it once in the project directory, then `ddev restart`.
-3. **Does the name match?** The DDEV project name (`ddev describe` shows it) must be one of the workspace's **DDEV project names**, exactly. `ddev coder-setup` prints a warning when it isn't. Either rename the project (`ddev config --project-name=...`, then `ddev restart`) or add the name to the workspace's settings and restart the workspace.
+3. **Does the name match?** The DDEV project name (`ddev describe` shows it) must be one of the workspace's **DDEV project names**, exactly. When it isn't, the app button doesn't work, and `ddev coder-setup` prints a [port URL](../freeform/multiple-projects.md#projects-you-havent-registered) for the site instead. Use that URL, rename the project (`ddev config --project-name=...`, then `ddev restart`), or add the name to the workspace's settings and restart the workspace.
 4. **Did you just add the name?** New app buttons appear only after the workspace restarts.
 
 ## `ddev describe` shows `*.ddev.site` URLs

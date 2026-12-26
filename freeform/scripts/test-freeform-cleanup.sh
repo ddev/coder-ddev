@@ -9,7 +9,7 @@ set -euo pipefail
 
 SUFFIX="${1:-$$}"
 
-for N in 1 2; do
+for N in 1 2 3; do
   PROJ="ci-site${N}-${SUFFIX}"
   ddev delete "${PROJ}" -Oy || true
   rm -rf "/tmp/${PROJ}" || true
