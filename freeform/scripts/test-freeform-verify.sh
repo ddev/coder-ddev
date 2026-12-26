@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-freeform-verify.sh — Verify ddev launch and ddev describe URLs for two PHP test projects.
+# test-freeform-verify.sh — Verify ddev launch and ddev describe URLs for three PHP test projects.
 # Run inside a freeform workspace after test-freeform-start.sh.
 #
 # Usage: bash test-freeform-verify.sh [suffix] [workspace] [owner] [domain]
@@ -31,10 +31,19 @@ if [ -z "${WORKSPACE}" ] || [ -z "${OWNER}" ] || [ -z "${DOMAIN}" ]; then
   exit 1
 fi
 
-for N in 1 2; do
+for N in 1 2 3; do
   PROJ="ci-site${N}-${SUFFIX}"
   # Each project's coder_app slug matches the DDEV project name.
   WEB_URL="https://${PROJ}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+  if [ "$N" = 3 ]; then
+    # Not a registered name: the site is at the port URL of its fixed web port.
+    WEB_PORT=$(yq e '.host_webserver_port' "/tmp/${PROJ}/.ddev/config.coder.yaml")
+    WEB_URL="https://${WEB_PORT}--${CODER_WORKSPACE_AGENT_NAME:-main}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+    ss -ltnH "sport = :${WEB_PORT}" | grep . || {
+      echo "ERROR: ${PROJ} is not listening on port ${WEB_PORT}" >&2
+      exit 1
+    }
+  fi
 
   echo "--- ${PROJ}: ddev launch ---"
   cd "/tmp/${PROJ}"

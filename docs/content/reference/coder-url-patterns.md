@@ -70,6 +70,8 @@ In a freeform workspace, every project's site and Mailpit and xhgui apps point a
 2. On every `ddev start`, `ddev coder-routes` writes Traefik rules that match the project's `coder.ddev.com` hostnames and send them to the project's web, Mailpit and xhgui containers.
 3. The rules also set `X-Forwarded-Proto: https`, `X-Forwarded-Ssl: on` and `X-Forwarded-Port: 443`. Without them, applications would see the plain-HTTP hop from Coder and build `http://` links, which breaks things such as the TYPO3 backend and Vite dev servers.
 
+A project whose name isn't registered has no app for the router to serve. `ddev coder-setup` sets a fixed `host_webserver_port` for it, and its [port URL](#port-urls) goes straight to the web container. Coder sets `X-Forwarded-Proto: https` on those requests itself.
+
 The drupal-core and drupal-contrib templates have one project each and route to it directly.
 
 ## Environment variables

@@ -28,6 +28,16 @@ fi
 # When project name equals workspace name (standard case), the URL matches the coder_app slug.
 PROJECT_SLUG=$(echo "$DDEV_PROJECT" | tr '[:upper:]' '[:lower:]' | tr '._' '--' | tr -s '-')
 
+# A site URL named after the project needs a coder_app, which the template only
+# creates for registered names. Other projects use Coder's port URL instead.
+REGISTERED=true
+if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$PROJECT_SLUG" ]; then
+  case ",$(echo "$CODER_PROJECT_NAMES" | tr -d ' ')," in
+    *",${PROJECT_SLUG},"*) ;;
+    *) REGISTERED=false ;;
+  esac
+fi
+
 # Read from the DDEV-generated merged Traefik config — it has all routers and
 # service names already correctly computed (including addons), so we don't need
 # to parse docker-compose files ourselves.
@@ -154,6 +164,11 @@ while IFS= read -r router; do
     # coder_app slug declared in the Terraform template.  WORKSPACE is the Coder
     # workspace name (the second component in the subdomain).
     CODER_HOST="${PROJECT_SLUG}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+    if [ "$REGISTERED" = "false" ] && [ -n "${DDEV_HOST_WEBSERVER_PORT:-}" ]; then
+      # Coder sends this URL straight to the web container's host port, not to
+      # this router. 'ddev launch' reads the site's URL from the rule.
+      CODER_HOST="${DDEV_HOST_WEBSERVER_PORT}--${CODER_WORKSPACE_AGENT_NAME:-${CODER_AGENT_NAME:-main}}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+    fi
     RULE='Host(`'"${CODER_HOST}"'`)'
     RULE="$RULE" SVC="$service" MW="$MW_NAME" \
       yq e -i \
