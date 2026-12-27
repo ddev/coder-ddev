@@ -28,6 +28,16 @@ fi
 # When project name equals workspace name (standard case), the URL matches the coder_app slug.
 PROJECT_SLUG=$(echo "$DDEV_PROJECT" | tr '[:upper:]' '[:lower:]' | tr '._' '--' | tr -s '-')
 
+# A site URL named after the project needs a coder_app, which the template only
+# creates for registered names. Other projects use Coder's port URL instead.
+REGISTERED=true
+if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$PROJECT_SLUG" ]; then
+  case ",$(echo "$CODER_PROJECT_NAMES" | tr -d ' ')," in
+    *",${PROJECT_SLUG},"*) ;;
+    *) REGISTERED=false ;;
+  esac
+fi
+
 # Read from the DDEV-generated merged Traefik config — it has all routers and
 # service names already correctly computed (including addons), so we don't need
 # to parse docker-compose files ourselves.
@@ -43,8 +53,10 @@ mkdir -p "$ROUTES_DIR"
 # Write per-project file so multiple projects coexist without overwriting each other.
 OUTPUT="$ROUTES_DIR/coder-routes-${DDEV_PROJECT}.yaml"
 
-# Seed the output file
-printf "http:\n  routers: {}\n" > /tmp/coder-routes-raw.yaml
+# Seed the output file. It has a unique name because projects can start in parallel.
+RAW=$(mktemp) || exit 1
+trap 'rm -f "$RAW"' EXIT
+printf "http:\n  routers: {}\n" > "$RAW"
 
 # HTTPS is always terminated at the Coder proxy (https://*.${DOMAIN}); Coder then
 # forwards to DDEV's Traefik over plain HTTP. Because these routers use HTTP
@@ -57,7 +69,7 @@ yq e -i \
   ".http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Proto\" = \"https\" |
    .http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Ssl\" = \"on\" |
    .http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Port\" = \"443\"" \
-  /tmp/coder-routes-raw.yaml
+  "$RAW"
 
 echo "Building Coder Traefik routes from ${DDEV_PROJECT}_merged.yaml:"
 
@@ -154,6 +166,11 @@ while IFS= read -r router; do
     # coder_app slug declared in the Terraform template.  WORKSPACE is the Coder
     # workspace name (the second component in the subdomain).
     CODER_HOST="${PROJECT_SLUG}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+    if [ "$REGISTERED" = "false" ] && [ -n "${DDEV_HOST_WEBSERVER_PORT:-}" ]; then
+      # Coder sends this URL straight to the web container's host port, not to
+      # this router. 'ddev launch' reads the site's URL from the rule.
+      CODER_HOST="${DDEV_HOST_WEBSERVER_PORT}--${CODER_WORKSPACE_AGENT_NAME:-${CODER_AGENT_NAME:-main}}--${WORKSPACE}--${OWNER}.${DOMAIN}"
+    fi
     RULE='Host(`'"${CODER_HOST}"'`)'
     RULE="$RULE" SVC="$service" MW="$MW_NAME" \
       yq e -i \
@@ -162,7 +179,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".service = env(SVC) |
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     WEB_URL="https://${CODER_HOST}"
     echo "  + ${slug}: ${entrypoints[*]} → ${service}  (${WEB_URL})"
   elif [ "$slug" = "mailpit-${PROJECT_SLUG}" ] || [ "$slug" = "xhgui-${PROJECT_SLUG}" ] || [ "$slug" = "adminer-${PROJECT_SLUG}" ]; then
@@ -177,7 +194,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".service = env(SVC) |
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     if [ "$svc_name" = "web" ]; then
       MAILPIT_URL="https://${CODER_HOST}"
     else
@@ -205,7 +222,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false |
          .http.routers.\"${ROUTER_NAME}\".priority = 10" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     DYNAMIC_URL="https://${ext_port}--${AGENT}--${WORKSPACE}--${OWNER}.${DOMAIN}"
     # svc_name="web" here means a web_extra_exposed_ports entry (playwright,
     # kasmvnc, ...) — not a real service, so it's excluded (see comment above
@@ -220,7 +237,7 @@ while IFS= read -r router; do
 
 done < <(yq e '.http.routers | keys | .[]' "$MERGED" 2>/dev/null)
 
-{ printf '#ddev-silent-no-warn\n'; yq e '.' /tmp/coder-routes-raw.yaml; } > "$OUTPUT"
+{ printf '#ddev-silent-no-warn\n'; yq e '.' "$RAW"; } > "$OUTPUT"
 echo "✓ Wrote $(basename "$OUTPUT")"
 
 # Push to running ddev-router; Traefik's watch:true reloads within ~1s.

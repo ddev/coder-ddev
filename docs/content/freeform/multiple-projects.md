@@ -34,6 +34,20 @@ For example, the project `blog` in workspace `agency` owned by `jdoe` is at `htt
 !!! tip "Register all the names up front"
     Restarting the workspace stops your running DDEV projects. If you know you'll want several projects, list them all when you create the workspace. Listing a name you don't use yet does no harm; its button just shows an error until that project is running.
 
+## Projects you haven't registered
+
+A project whose name isn't in **DDEV project names** still gets a site URL, without a workspace restart. This suits short-lived projects, such as one per Git worktree. Run `ddev coder-setup` and `ddev start` as usual. `ddev coder-setup` gives the project a fixed port and prints its [port URL](../reference/coder-url-patterns.md#port-urls):
+
+```text
+https://<port>--main--<workspace>--<username>.coder.ddev.com
+```
+
+The URL stays the same across restarts, and only you can open it unless you share the port from the **Ports** menu. To choose the port yourself, set `host_webserver_port` in `.ddev/config.yaml` or `.ddev/config.local.yaml`, then run `ddev coder-setup`.
+
+If you copy a project's directory, give the copy its own project name and run `ddev coder-setup` in it to get a different port.
+
+These projects have no app buttons, and the Mailpit and xhgui URLs that `ddev launch` lists for them don't work. Register the name if you need them, then run `ddev coder-setup` and `ddev restart` again.
+
 ## Remove a project
 
 ```bash
@@ -56,4 +70,4 @@ All projects share the workspace's CPU, memory and disk. If the workspace feels 
 
 ## Projects with several hostnames
 
-DDEV's `additional_hostnames` and `additional_fqdns` (used for example by Drupal multisite or WordPress multisite) don't get their own workspace URLs. Each project has exactly one site URL per registered name. For multisite development, give each site its own DDEV project, or switch sites by path rather than hostname.
+DDEV's `additional_hostnames` and `additional_fqdns` (used for example by Drupal multisite or WordPress multisite) don't get their own workspace URLs. Each project has exactly one site URL. For multisite development, give each site its own DDEV project, or switch sites by path rather than hostname.
