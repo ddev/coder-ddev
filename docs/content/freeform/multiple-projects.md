@@ -42,7 +42,9 @@ A project whose name isn't in **DDEV project names** still gets a site URL, with
 https://<port>--main--<workspace>--<username>.coder.ddev.com
 ```
 
-The URL stays the same across restarts, and only you can open it unless you share the port from the **Ports** menu. To choose the port yourself, set `host_webserver_port` in the project's DDEV configuration before you run `ddev coder-setup`.
+The URL stays the same across restarts, and only you can open it unless you share the port from the **Ports** menu. To choose the port yourself, set `host_webserver_port` in `.ddev/config.yaml` or `.ddev/config.local.yaml`, then run `ddev coder-setup`.
+
+If you copy a project's directory, give the copy its own project name and run `ddev coder-setup` in it to get a different port.
 
 These projects have no app buttons, and the Mailpit and xhgui URLs that `ddev launch` lists for them don't work. Register the name if you need them, then run `ddev coder-setup` and `ddev restart` again.
 

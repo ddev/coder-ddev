@@ -71,3 +71,23 @@ for N in 1 2 3; do
   }
   echo "  OK: ddev describe shows Web URL"
 done
+
+# A copied project brings the original's saved port along, which DDEV refuses to
+# share. coder-setup must pick another one.
+echo "--- copy of ci-site3-${SUFFIX}: ddev coder-setup ---"
+ORIG="/tmp/ci-site3-${SUFFIX}"
+COPY="/tmp/ci-copy3-${SUFFIX}"
+cp -r "${ORIG}" "${COPY}"
+cd "${COPY}"
+ddev config --project-name="ci-copy3-${SUFFIX}"
+ddev coder-setup
+ORIG_PORT=$(yq e '.host_webserver_port' "${ORIG}/.ddev/config.coder.yaml")
+COPY_PORT=$(yq e '.host_webserver_port' "${COPY}/.ddev/config.coder.yaml")
+cd /tmp
+ddev delete "ci-copy3-${SUFFIX}" -Oy || true
+rm -rf "${COPY}"
+if [ "${COPY_PORT}" = "${ORIG_PORT}" ]; then
+  echo "ERROR: the copy reused port ${ORIG_PORT}" >&2
+  exit 1
+fi
+echo "  OK: the copy got port ${COPY_PORT}, the original has ${ORIG_PORT}"

@@ -41,19 +41,40 @@ if [ -n "${CODER_PROJECT_NAMES:-}" ] && [ -n "$_SLUG" ]; then
   esac
 fi
 
+# Ports DDEV has reserved for other projects, including stopped ones. DDEV refuses
+# to start a project on any of these.
+_reserved_ports() {
+  [ -f "$HOME/.ddev/project_list.yaml" ] || return 0
+  SITENAME="$DDEV_SITENAME" yq e \
+    'to_entries | .[] | select(.key != strenv(SITENAME)) | .value.used_host_ports // [] | .[]' \
+    "$HOME/.ddev/project_list.yaml"
+}
+
 # The port URL reaches the web container's host port directly, so that port must
-# not change between starts. Keep one that is already configured. Otherwise derive
-# it from the project's path, below the ports DDEV and the kernel pick at random.
+# not change between starts. A port set in the project's own configuration wins.
+# Next comes the one from an earlier run, unless another project has it, as in a
+# copied project directory. Otherwise derive one from the project's path, below
+# the ports DDEV and the kernel pick at random.
 _WEB_PORT=""
 if [ "$_REGISTERED" = "false" ] && [ -n "${VSCODE_PROXY_URI:-}" ]; then
+  _SAVED_PORT=""
   for _file in .ddev/config.yaml .ddev/config.*.yaml; do
     [ -f "$_file" ] || continue
     _port=$(yq e '.host_webserver_port // ""' "$_file")
-    if [ -n "$_port" ]; then _WEB_PORT="$_port"; fi
+    [ -n "$_port" ] || continue
+    if [ "$_file" = ".ddev/config.coder.yaml" ]; then
+      _SAVED_PORT="$_port"
+    else
+      _WEB_PORT="$_port"
+    fi
   done
+  _RESERVED=" $(_reserved_ports | tr '\n' ' ') "
+  if [ -z "$_WEB_PORT" ] && [[ "$_RESERVED" != *" ${_SAVED_PORT} "* ]]; then
+    _WEB_PORT="$_SAVED_PORT"
+  fi
   if [ -z "$_WEB_PORT" ]; then
     _WEB_PORT=$((10000 + $(pwd | cksum | cut -d' ' -f1) % 10000))
-    while [ -n "$(ss -ltnH "sport = :${_WEB_PORT}")" ]; do
+    while [[ "$_RESERVED" == *" ${_WEB_PORT} "* ]] || [ -n "$(ss -ltnH "sport = :${_WEB_PORT}")" ]; do
       _WEB_PORT=$((_WEB_PORT + 1))
     done
   fi

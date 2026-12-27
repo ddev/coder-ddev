@@ -53,8 +53,10 @@ mkdir -p "$ROUTES_DIR"
 # Write per-project file so multiple projects coexist without overwriting each other.
 OUTPUT="$ROUTES_DIR/coder-routes-${DDEV_PROJECT}.yaml"
 
-# Seed the output file
-printf "http:\n  routers: {}\n" > /tmp/coder-routes-raw.yaml
+# Seed the output file. It has a unique name because projects can start in parallel.
+RAW=$(mktemp) || exit 1
+trap 'rm -f "$RAW"' EXIT
+printf "http:\n  routers: {}\n" > "$RAW"
 
 # HTTPS is always terminated at the Coder proxy (https://*.${DOMAIN}); Coder then
 # forwards to DDEV's Traefik over plain HTTP. Because these routers use HTTP
@@ -67,7 +69,7 @@ yq e -i \
   ".http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Proto\" = \"https\" |
    .http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Ssl\" = \"on\" |
    .http.middlewares.\"${MW_NAME}\".headers.customRequestHeaders.\"X-Forwarded-Port\" = \"443\"" \
-  /tmp/coder-routes-raw.yaml
+  "$RAW"
 
 echo "Building Coder Traefik routes from ${DDEV_PROJECT}_merged.yaml:"
 
@@ -177,7 +179,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".service = env(SVC) |
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     WEB_URL="https://${CODER_HOST}"
     echo "  + ${slug}: ${entrypoints[*]} → ${service}  (${WEB_URL})"
   elif [ "$slug" = "mailpit-${PROJECT_SLUG}" ] || [ "$slug" = "xhgui-${PROJECT_SLUG}" ] || [ "$slug" = "adminer-${PROJECT_SLUG}" ]; then
@@ -192,7 +194,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".service = env(SVC) |
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     if [ "$svc_name" = "web" ]; then
       MAILPIT_URL="https://${CODER_HOST}"
     else
@@ -220,7 +222,7 @@ while IFS= read -r router; do
          .http.routers.\"${ROUTER_NAME}\".middlewares = [env(MW)] |
          .http.routers.\"${ROUTER_NAME}\".tls = false |
          .http.routers.\"${ROUTER_NAME}\".priority = 10" \
-      /tmp/coder-routes-raw.yaml
+      "$RAW"
     DYNAMIC_URL="https://${ext_port}--${AGENT}--${WORKSPACE}--${OWNER}.${DOMAIN}"
     # svc_name="web" here means a web_extra_exposed_ports entry (playwright,
     # kasmvnc, ...) — not a real service, so it's excluded (see comment above
@@ -235,7 +237,7 @@ while IFS= read -r router; do
 
 done < <(yq e '.http.routers | keys | .[]' "$MERGED" 2>/dev/null)
 
-{ printf '#ddev-silent-no-warn\n'; yq e '.' /tmp/coder-routes-raw.yaml; } > "$OUTPUT"
+{ printf '#ddev-silent-no-warn\n'; yq e '.' "$RAW"; } > "$OUTPUT"
 echo "✓ Wrote $(basename "$OUTPUT")"
 
 # Push to running ddev-router; Traefik's watch:true reloads within ~1s.
