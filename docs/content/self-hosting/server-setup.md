@@ -532,7 +532,7 @@ terraform --version
 
 ### Install the package
 
-Install the latest release's `.deb` from GitHub. The `install.sh` script has failed to resolve the version at times; the `.deb` is more reliable:
+Install the latest release's `.deb` from GitHub. The templates need Coder 2.39 or later. The `install.sh` script has failed to resolve the version at times; the `.deb` is more reliable:
 
 ```bash
 CODER_VERSION=$(curl -fsSL "https://api.github.com/repos/coder/coder/releases/latest" | \

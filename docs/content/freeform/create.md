@@ -50,6 +50,10 @@ Off by default. Turn it on to control Claude Code running in this workspace from
 
 Off by default. Turn it on to have this workspace run sessions you start on claude.ai/code in a self-hosted environment. **Claude Code runner: concurrent sessions** sets how many run at once (1 to 4). This can't be combined with remote control, and the workspace should be used only for the runner. See [Claude Code](../workspaces/ai-tools.md#claude-code-self-hosted-runner).
 
+### Dotfiles URL and Dotfiles Branch
+
+Empty by default. Enter the URL of your dotfiles repository to use your own shell and Git settings in the workspace. See [Dotfiles](../workspaces/dotfiles.md).
+
 ## From the command line
 
 With the [Coder CLI](../workspaces/coder-cli.md) logged in to coder.ddev.com:

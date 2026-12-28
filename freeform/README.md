@@ -30,4 +30,4 @@ URLs follow `https://<project>--<workspace>--<owner>.<coder-domain>` for the sit
 
 ## Parameters and variables
 
-User-facing parameters (`project_names`, `share_projects`, `vscode_extensions`, and the Claude Code options from the shared modules) are documented in [Creating a freeform workspace](https://docs.coder.ddev.com/freeform/create/). Admin-only template variables (`cpu`, `memory`, `enable_adminer`, registry settings) are listed in [Self-Hosting](https://docs.coder.ddev.com/self-hosting/overview/).
+User-facing parameters (`project_names`, `share_projects`, `vscode_extensions`, `dotfiles_uri`, `dotfiles_branch`, and the Claude Code options from the shared modules) are documented in [Creating a freeform workspace](https://docs.coder.ddev.com/freeform/create/). Admin-only template variables (`cpu`, `memory`, `enable_adminer`, registry settings) are listed in [Self-Hosting](https://docs.coder.ddev.com/self-hosting/overview/).

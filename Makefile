@@ -166,8 +166,15 @@ sync-gopls-mcp-setup: ## Vendor shared/gopls-mcp-setup.sh into each template dir
 	done
 	@echo "Synced shared/gopls-mcp-setup.sh into: $(TEMPLATES)"
 
+.PHONY: sync-dotfiles
+sync-dotfiles: ## Vendor shared/dotfiles.tf and shared/dotfiles-merge.sh into each template dir (same reason as sync-vscode-extensions: push only bundles the given --directory)
+	@for t in $(TEMPLATES); do \
+		cp shared/dotfiles.tf shared/dotfiles-merge.sh $$t/; \
+	done
+	@echo "Synced shared/dotfiles.tf and shared/dotfiles-merge.sh into: $(TEMPLATES)"
+
 .PHONY: sync-shared
-sync-shared: sync-claude-module sync-claude-runner-module sync-vscode-extensions sync-docker-daemon-module sync-bashrc-guard sync-ssh-agent-setup sync-mkcert-setup sync-gopls-mcp-setup ## Vendor all shared Terraform assets (modules + vscode-extensions.tf) into each template dir
+sync-shared: sync-claude-module sync-claude-runner-module sync-vscode-extensions sync-docker-daemon-module sync-bashrc-guard sync-ssh-agent-setup sync-mkcert-setup sync-gopls-mcp-setup sync-dotfiles ## Vendor all shared Terraform assets (modules + vscode-extensions.tf) into each template dir
 
 .PHONY: validate
 validate: sync-shared ## Validate all Terraform templates (requires terraform in PATH)
