@@ -2,7 +2,7 @@ terraform {
   required_providers {
     coder = {
       source  = "coder/coder"
-      version = ">= 2.13"
+      version = ">= 2.20"
     }
     docker = {
       source  = "kreuzwerker/docker"
@@ -191,7 +191,38 @@ resource "coder_agent" "main" {
     ddev poweroff || true
   EOT
 
-  startup_script = <<-EOT
+  env = {
+    CODER_AGENT_FORCE_UPDATE    = "1"
+    CODER_WORKSPACE_ID          = data.coder_workspace.me.id
+    CODER_WORKSPACE_NAME        = data.coder_workspace.me.name
+    CODER_WORKSPACE_OWNER_NAME  = data.coder_workspace_owner.me.name
+    CODER_WORKSPACE_OWNER_EMAIL = data.coder_workspace_owner.me.email
+    CODER_PROJECT_NAMES         = join(",", local.project_names)
+    HOME                        = "/home/coder"
+    # Silences Node's runtime deprecation warnings (e.g. url.parse()) that
+    # code-server prints once per extension during VS Code Web's install step.
+    NODE_NO_WARNINGS = "1"
+  }
+
+  metadata {
+    display_name = "Coder DDEV Single-Project"
+    key          = "0"
+    script       = "coder stat"
+    interval     = 1
+    timeout      = 1
+  }
+}
+
+# A coder_script, not the agent's startup_script attribute, because
+# coder_script_order (dotfiles.tf) can only order coder_script resources.
+resource "coder_script" "startup" {
+  agent_id     = coder_agent.main.id
+  display_name = "Startup Script"
+  icon         = "/emojis/25b6-fe0f.png"
+  log_path     = "coder-startup-script.log"
+  run_on_start = true
+
+  script = <<-EOT
     #!/bin/bash
     set -euo pipefail
 
@@ -205,6 +236,14 @@ resource "coder_agent" "main" {
 
     sudo chown coder:coder /home/coder
     sudo chown -R coder:coder /home/linuxbrew
+
+    # Finish the merge if it didn't run after dotfiles on the last start, so
+    # that nothing below writes through a symlink into the user's repository.
+    (
+    ${file("${path.module}/dotfiles-merge.sh")}
+    ) || true
+
+    ${file("${path.module}/dotfiles-save.sh")}
 
     ${file("${path.module}/bashrc-symlink-guard.sh")}
 
@@ -413,27 +452,6 @@ BASHCOMP
     echo ""
     exit 0
   EOT
-
-  env = {
-    CODER_AGENT_FORCE_UPDATE    = "1"
-    CODER_WORKSPACE_ID          = data.coder_workspace.me.id
-    CODER_WORKSPACE_NAME        = data.coder_workspace.me.name
-    CODER_WORKSPACE_OWNER_NAME  = data.coder_workspace_owner.me.name
-    CODER_WORKSPACE_OWNER_EMAIL = data.coder_workspace_owner.me.email
-    CODER_PROJECT_NAMES         = join(",", local.project_names)
-    HOME                        = "/home/coder"
-    # Silences Node's runtime deprecation warnings (e.g. url.parse()) that
-    # code-server prints once per extension during VS Code Web's install step.
-    NODE_NO_WARNINGS = "1"
-  }
-
-  metadata {
-    display_name = "Coder DDEV Single-Project"
-    key          = "0"
-    script       = "coder stat"
-    interval     = 1
-    timeout      = 1
-  }
 }
 
 resource "docker_volume" "coder_dind_cache" {

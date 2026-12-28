@@ -129,11 +129,11 @@ run "claude_code_enabled" {
     error_message = "module.claude_remote_control's coder_app.claude_code must be created when enable_claude_code=true"
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "claude --remote-control")
+    condition     = strcontains(coder_script.startup.script, "claude --remote-control")
     error_message = "startup script must actually launch claude --remote-control"
   }
   assert {
-    condition     = !strcontains(coder_agent.main.startup_script, "--dangerously-skip-permissions")
+    condition     = !strcontains(coder_script.startup.script, "--dangerously-skip-permissions")
     error_message = "skip-permissions flag must not appear unless claude_code_skip_permissions is also set"
   }
 }
@@ -184,7 +184,7 @@ run "claude_code_enabled_skip_permissions" {
     }
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "--dangerously-skip-permissions")
+    condition     = strcontains(coder_script.startup.script, "--dangerously-skip-permissions")
     error_message = "skip-permissions flag should appear in the generated command when claude_code_skip_permissions=true"
   }
 }
@@ -195,11 +195,11 @@ run "user_startup_hook" {
     cache_path = "/tmp/mock-cache"
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "nohup setsid ~/.coder-startup.sh")
+    condition     = strcontains(coder_script.startup.script, "nohup setsid ~/.coder-startup.sh")
     error_message = "startup script must run the optional ~/.coder-startup.sh user hook, detached"
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "nohup setsid /usr/local/bin/install-homebrew-packages")
+    condition     = strcontains(coder_script.startup.script, "nohup setsid /usr/local/bin/install-homebrew-packages")
     error_message = "startup script must bring the Homebrew volume up to date with the image, detached"
   }
 }
@@ -210,11 +210,38 @@ run "ssh_agent_relay" {
     cache_path = "/tmp/mock-cache"
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "api/v2/workspaceagents/me/gitsshkey")
+    condition     = strcontains(coder_script.startup.script, "api/v2/workspaceagents/me/gitsshkey")
     error_message = "startup script must load the Coder SSH key into an ssh-agent"
   }
   assert {
-    condition     = strcontains(coder_agent.main.startup_script, "--ssh-agent-upstream=\"$SSH_RELAY_DIR/agent.sock\"")
+    condition     = strcontains(coder_script.startup.script, "--ssh-agent-upstream=\"$SSH_RELAY_DIR/agent.sock\"")
     error_message = "startup script must point DDEV's ssh_agent_upstream at the relay socket"
+  }
+}
+
+run "dotfiles_run_after_startup" {
+  command = plan
+  variables {
+    cache_path = "/tmp/mock-cache"
+  }
+
+  assert {
+    condition     = contains(data.coder_script_order.dotfiles.rule[0].after, "coder_script.startup") && contains(data.coder_script_order.dotfiles.rule[0].run, "module.dotfiles")
+    error_message = "dotfiles must be ordered after the startup script, which writes the same files"
+  }
+
+  assert {
+    condition     = data.coder_script_order.dotfiles.rule[0].requires == "completion"
+    error_message = "dotfiles must still apply when the startup script fails"
+  }
+
+  assert {
+    condition     = contains(data.coder_script_order.dotfiles.rule[1].run, "coder_script.dotfiles_merge") && contains(data.coder_script_order.dotfiles.rule[1].after, "module.dotfiles") && data.coder_script_order.dotfiles.rule[1].requires == "completion"
+    error_message = "the merge must run after dotfiles, even when they fail"
+  }
+
+  assert {
+    condition     = strcontains(coder_script.startup.script, "trap _save_dotfiles_base EXIT")
+    error_message = "the startup script must save the files that the merge restores"
   }
 }

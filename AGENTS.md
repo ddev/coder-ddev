@@ -111,7 +111,7 @@ make test-templates
 
 ## Shared Terraform Assets
 
-Some Terraform config (currently `modules/claude-remote-control`, `modules/docker-daemon`, `shared/vscode-extensions.tf`, `shared/bashrc-symlink-guard.sh`, `shared/ssh-agent-setup.sh`, `shared/mkcert-setup.sh` and `shared/gopls-mcp-setup.sh`) is shared across all three templates but must exist as a **physical copy inside each template directory** — `coder templates push` and CI's `terraform validate`/`test` only ever operate on a single template directory, so a relative `../modules` or `../shared` reference would not survive the push and would not be visible to CI.
+Some Terraform config (currently `modules/claude-remote-control`, `modules/docker-daemon`, `shared/vscode-extensions.tf`, `shared/bashrc-symlink-guard.sh`, `shared/ssh-agent-setup.sh`, `shared/mkcert-setup.sh`, `shared/gopls-mcp-setup.sh`, `shared/dotfiles.tf`, `shared/dotfiles-merge.sh` and `shared/dotfiles-save.sh`) is shared across all three templates but must exist as a **physical copy inside each template directory** — `coder templates push` and CI's `terraform validate`/`test` only ever operate on a single template directory, so a relative `../modules` or `../shared` reference would not survive the push and would not be visible to CI.
 
 `modules/claude-self-hosted-runner` follows the same rules but is vendored into `freeform` only, the one template that offers the runner.
 
@@ -250,7 +250,7 @@ The template uses **Sysbox-runc** instead of privileged Docker containers:
 **Critical:** The `/home/coder` volume mount hides image contents, so files must be copied from `/home/coder-files/` during startup script execution.
 
 ### Startup Script Flow
-The startup script is inline in each template's `template.tf` (e.g. `freeform/template.tf`, inside the `coder_agent` resource's `startup_script` field). It performs:
+The startup script is inline in each template's `template.tf` (e.g. `freeform/template.tf`, the `coder_script.startup` resource). It is not the agent's `startup_script` attribute because `coder_script_order` (`shared/dotfiles.tf`, Coder 2.39+) can only order `coder_script` resources; user dotfiles run after it. It performs:
 1. **Permissions** - Fix ownership of `/home/coder` volume
 2. **Home initialization** - Copy skeleton files if first run
 3. **Git SSH setup** - Configure Coder's GitSSH wrapper

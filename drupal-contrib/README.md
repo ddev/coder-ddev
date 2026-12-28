@@ -64,6 +64,7 @@ The module/theme repo is the project root. Drupal core is installed as a dev dep
 | `issue_branch` | — | Branch name; empty = default branch HEAD |
 | `install_profile` | `minimal` | `minimal`, `standard`, or `demo_umami` |
 | `drupal_site_public` | `false` | Public Sharing switch — see [Sharing Your Site](#sharing-your-site) |
+| `dotfiles_uri`, `dotfiles_branch` | — | [Dotfiles](https://docs.coder.ddev.com/workspaces/dotfiles/) repository to apply on each start |
 
 ## Access
 

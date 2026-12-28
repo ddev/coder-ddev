@@ -162,6 +162,7 @@ nav:
       - workspaces/lifecycle.md
       - workspaces/coder-cli.md
       - workspaces/editors-and-ssh.md
+      - workspaces/dotfiles.md
       - workspaces/ai-tools.md
       - workspaces/troubleshooting.md
   - Reference:

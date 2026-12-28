@@ -2,24 +2,24 @@
 # Manual edits may be lost in future updates.
 
 provider "registry.terraform.io/coder/coder" {
-  version     = "2.16.0"
-  constraints = ">= 2.5.0, >= 2.13.0"
+  version     = "2.20.0"
+  constraints = ">= 2.5.0, >= 2.20.0"
   hashes = [
-    "h1:GZ71aeLqkBjTfALHYIf9dWF4WDnRALPDMU5++8GY0Y8=",
-    "h1:bzQUVnn1l58ZSqgqQFEtPwzvtvn4+ExsX+8fkvqXlOo=",
-    "zh:04c070bc17816ff4fb785a57c5d217c4c81f0c564cc6634a0c635e079fb68393",
-    "zh:15b70d49e8a1fcab72ec9497ab7af90094a476bee8039a10aecdae2b05e644c1",
-    "zh:24a731d6f94e3711a6f8f88995a0389e4efc96f926fcd97b5eed2c21e0481302",
-    "zh:4ebaa6775c9c8f85e0a121c395cac4f759ecfa01242dc70895023f59eaa30ede",
-    "zh:50ffd0ccfdd9ebc2b4e98316ba89178200d2a0beb58b557c29ebc7d63b7bb8a6",
-    "zh:5b8b30e28e1cecff15b1c5311d091b0d9d932ce91b8e49962a6b9ef4dd330f4f",
-    "zh:6255fabf82a4baf50eab6c5f90f60daaeb22f522338ae0fcfa1b28eff3386ddc",
-    "zh:8eeb2c74e804087c3959d37c5cf773ec00beba431d3a312518aea5934bc8c73b",
-    "zh:9d68e6aa6a26a320113e269b116c7e376e5de873c1bd152ef74460c0d3b22f44",
-    "zh:b28ee23e53c98b948d211c7cf78a628cf513f84e5b340b882fa519098466fb94",
-    "zh:b2a5df2dc02db5da8b08b18237f748c1b9ef9c0d67061847667c9999dcfa7f1a",
-    "zh:b38f6b2abb2b860b31528546bc8beae00dcd95ba35a7db851abee77ad5d252d8",
-    "zh:ea90af990761df5687b35a3e3f981d773a67d02e342fb836ec68375df5c2ba08",
+    "h1:79uDAQQpdhDLCtEIPSd2CQdxknAG3W/H9FOf0nVsfu8=",
+    "h1:Q2gnn8Excht03Cfbz7VnSGaEICnvqwB+zOtWeO9P2MI=",
+    "zh:02db38ab13845d0843a3870adcc98faf82ef74795166c22bd3215ab1f13b3427",
+    "zh:33ea0cc6a57f27d22ad310cbea8a2873fa11703f5857c565bbb71d97b63fdd41",
+    "zh:4eb189a0a381b44b163a62a64f7fdd2db7f09656969faf4f6bf5a6fc6c904de3",
+    "zh:567897a1de50eea98765f1cb9f2334e1ae2555348050046cc790bc79952e49f2",
+    "zh:5d8632bd36a51ab6987f743def7e03add3d26cc8ac6ed440b45c18791cb75475",
+    "zh:6d87bcf329292d258f5af8c4470cb23ebee5505b70562cd04ddcf5ed34074e23",
+    "zh:78ea9d24b4d6ddfc1d4a1327cd4ca9231004a39bf0d03c57e4270eef615ccb59",
+    "zh:7be6621601413530454b9d0113050e1ef348ac1d2c70b1dc6f2ba18cfc2c031f",
+    "zh:8dfabe65e4778da16db106b30b3a2ff57a15a2c24c55c444439a0a013fffe0e8",
+    "zh:9c1f1bb25854f037ebcf1539fd882bf6a2ef98464d2eca02f4d99178b4a881ce",
+    "zh:b67c82f896a01b11081dcf850862527fa3b4ea6d4577ae0ad4da9f54e188ec3b",
+    "zh:c7886eb5d29ac5206f529d42a8127699775d4751bee5bcd0c2bc0ce053583958",
+    "zh:de7ef8d3bee50b4633a55f85ff3dde8391ac4acdc2f3f2680b52b2d2ace80338",
     "zh:f569b65999264a9416862bca5cd2a6177d94ccb0424f3a4ef424428912b9cb3c",
   ]
 }
