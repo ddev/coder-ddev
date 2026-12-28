@@ -439,4 +439,14 @@ run "dotfiles_run_after_startup" {
     condition     = data.coder_script_order.dotfiles.rule[0].requires == "completion"
     error_message = "dotfiles must still apply when the startup script fails"
   }
+
+  assert {
+    condition     = contains(data.coder_script_order.dotfiles.rule[1].run, "coder_script.dotfiles_merge") && contains(data.coder_script_order.dotfiles.rule[1].after, "module.dotfiles") && data.coder_script_order.dotfiles.rule[1].requires == "completion"
+    error_message = "the merge must run after dotfiles, even when they fail"
+  }
+
+  assert {
+    condition     = strcontains(coder_script.startup.script, "trap _save_dotfiles_base EXIT")
+    error_message = "the startup script must save the files that the merge restores"
+  }
 }

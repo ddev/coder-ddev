@@ -237,11 +237,13 @@ resource "coder_script" "startup" {
     sudo chown coder:coder /home/coder
     sudo chown -R coder:coder /home/linuxbrew
 
-    # Finish the merge if the last start's `coder dotfiles` failed partway, so
+    # Finish the merge if it didn't run after dotfiles on the last start, so
     # that nothing below writes through a symlink into the user's repository.
     (
     ${file("${path.module}/dotfiles-merge.sh")}
     ) || true
+
+    ${file("${path.module}/dotfiles-save.sh")}
 
     ${file("${path.module}/bashrc-symlink-guard.sh")}
 
