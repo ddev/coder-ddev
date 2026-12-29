@@ -4,9 +4,9 @@
 # coder_parameter that actually exists in one of the templates or shared modules.
 #
 # Why: these deep links are not exercised by terraform test, so renaming or
-# removing a parameter silently breaks them (see AGENTS.md, "Coder Parameter
-# Gotchas"). This catches renames and removals; it does not check values or
-# which template a link targets.
+# removing a parameter silently breaks them (see "Coder Parameter Gotchas" in
+# .claude/rules/terraform.md). This catches renames and removals; it does not
+# check values or which template a link targets.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

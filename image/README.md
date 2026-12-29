@@ -18,7 +18,7 @@ This Docker image is the base image for Coder DDEV workspaces. It provides a com
 - Docker CE (latest stable)
 - Docker Compose
 - containerd
-- Configured for Sysbox runtime (systemd enabled)
+- Runs under the Sysbox runtime. The workspace startup script starts `dockerd`; systemd is installed but doesn't run
 
 **DDEV:**
 - DDEV (from official apt repository)
@@ -125,18 +125,11 @@ RUN npm install -g \
 
 ### Customizing DDEV Global Config
 
-Edit `scripts/.ddev/global_config.yaml`:
+The image has no global config file. The startup script in each template's `template.tf` runs `ddev config global` when the workspace starts, so change the flags there:
 
-```yaml
-# Example customizations
-instrumentation_opt_in: false
-internet_detection_timeout_ms: 3000
-use_hardened_images: true
-use_letsencrypt: false
-# ... other settings
+```bash
+ddev config global --instrumentation-opt-in=false
 ```
-
-This file is copied to `/home/coder/.ddev/global_config.yaml` during workspace startup.
 
 ## Image Layers
 
@@ -164,8 +157,7 @@ image/
 ├── homebrew-packages    # Homebrew packages in the image
 ├── install-homebrew-packages  # Updates existing workspaces at start
 └── scripts/             # Files embedded in image
-    ├── .ddev/
-    │   └── global_config.yaml  # DDEV global configuration
+    ├── .ddev/commands/host/  # DDEV host commands
     └── WELCOME.txt      # Workspace welcome message
 ```
 
@@ -292,7 +284,7 @@ docker history ddev/coder-ddev:v0.1
 **Docker daemon won't start in container:**
 - Ensure host has Sysbox installed
 - Check container uses `--runtime=sysbox-runc`
-- Verify systemd is enabled in container
+- Read `/tmp/dockerd.log` in the workspace
 
 **Permission issues:**
 - Check coder user has UID 1000
@@ -301,8 +293,8 @@ docker history ddev/coder-ddev:v0.1
 
 ## Additional Resources
 
-- **[Operations Guide](../docs/admin/operations-guide.md)** - Template deployment and management
-- **[Troubleshooting Guide](../docs/admin/troubleshooting.md)** - Debugging workspace issues
+- **[Operations Guide](../docs/content/self-hosting/operations-guide.md)** - Template deployment and management
+- **[Troubleshooting Guide](../docs/content/self-hosting/troubleshooting.md)** - Debugging workspace issues
 - **[Dockerfile Best Practices](https://docs.docker.com/develop/develop-images/dockerfile_best-practices/)** - Official Docker docs
 - **[Sysbox Documentation](https://github.com/nestybox/sysbox)** - Sysbox runtime details
 - **[DDEV Documentation](https://docs.ddev.com/)** - DDEV reference
