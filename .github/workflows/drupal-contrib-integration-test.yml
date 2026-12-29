@@ -171,6 +171,9 @@ jobs:
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
 
+      - name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
+
       - name: Verify workspace — project repo cloned
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -d /home/coder/${{ matrix.project }}/.git
 
@@ -395,6 +398,9 @@ jobs:
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
 
+      - name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
+
       - name: Verify workspace — project repo cloned
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -d /home/coder/${{ env.CONTRIB_PROJECT }}/.git
 
@@ -571,6 +577,9 @@ jobs:
 
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
 
       - name: Verify workspace — project repo cloned
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -d /home/coder/${{ matrix.project }}/.git
@@ -826,6 +835,9 @@ jobs:
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
 
+      - name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
+
       - name: Verify workspace — project repo cloned
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -d /home/coder/${{ env.CONTRIB_PROJECT }}/.git
 
@@ -1036,6 +1048,9 @@ jobs:
 
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
 
       - name: Verify workspace — project repo cloned
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -d /home/coder/${{ env.CONTRIB_PROJECT }}/.git
