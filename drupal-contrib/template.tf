@@ -803,6 +803,13 @@ COMPOSE_EOF
         # symfony/runtime) that aren't pre-listed in allow-plugins.
         jq 'if .config == null then .config = {} else . end | .config["allow-plugins"] = true' composer.json > composer.json.tmp && mv composer.json.tmp composer.json
 
+        # Don't let Composer refuse versions that have security advisories.
+        # drupal/core-recommended pins its dependencies to a minor version, so an
+        # advisory for one of them leaves no installable Drupal until core's next
+        # release. `composer audit` still reports the advisories. Both keys:
+        # policy.* is Composer >=2.11, audit.* older.
+        jq '.config.policy.advisories.block = false | .config.audit["block-insecure"] = false' composer.json > composer.json.tmp && mv composer.json.tmp composer.json
+
         # D12 has no stable tagged release yet, so DRUPAL_CORE_CONSTRAINT below
         # resolves to the 12.x-dev branch. Composer's default dist install for a
         # -dev/branch version fetches a GitHub zipball (a git-archive snapshot),
