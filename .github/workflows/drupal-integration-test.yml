@@ -10,18 +10,14 @@ name: Drupal Integration Tests
 #                        runs on every push to main, PRs, and nightly
 #
 # Repository variable:
-#   DRUPAL_TEST_ISSUE_FORK  - drupal.org issue number (bare, e.g. 3585397) or
-#                             prefixed form (drupal-3585397). The Drupal version
+#   DRUPAL_TEST_ISSUE_FORK  - drupal.org issue number (bare, e.g. 3551920) or
+#                             prefixed form (drupal-3551920). The Drupal version
 #                             and branch are resolved automatically via the
 #                             drupal.org and GitLab APIs — only the issue number
-#                             is needed. Default: 3585397.
+#                             is needed. Default: 3551920.
 #
-#                             To change the test issue: pick one that is "Needs
-#                             review", targets main (12.x), and has an issue fork
-#                             on git.drupalcode.org. Set this variable in
-#                             GitHub → Settings → Secrets and variables → Actions
-#                             → Variables. See docs/content/self-hosting/server-setup.md for
-#                             the full CI setup procedure.
+#                             To choose another issue, see "Choose the test issues"
+#                             in docs/content/self-hosting/server-setup.md.
 #
 # Requires:
 #   Repository variable: TEST_CODER_URL           - https://staging-coder.ddev.com
@@ -172,6 +168,10 @@ jobs:
       - &verify-ddev
         name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - &verify-setup
+        name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
 
       - &verify-webroot
         name: Verify workspace — web root exists
@@ -351,6 +351,7 @@ jobs:
       - *verify-agent
       - *verify-docker
       - *verify-ddev
+      - *verify-setup
       - *verify-webroot
       - *verify-drush
       - *verify-phpunit
@@ -412,7 +413,7 @@ jobs:
         run: coder templates versions archive drupal-core ${{ env.WORKSPACE_NAME }} --yes || true
 
   drupal-issue-fork:
-    name: Drupal issue fork ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3585397' }}
+    name: Drupal issue fork ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3551920' }}
     # Disabled: self-hosted sysbox runner; use drupal-issue-fork-gh instead.
     # To re-enable: restore `if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.owner.login == github.repository_owner }}`
     if: false
@@ -429,7 +430,7 @@ jobs:
       CI: "true"
       DDEV_NONINTERACTIVE: "true"
       NO_COLOR: "1"
-      ISSUE_FORK: ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3585397' }}
+      ISSUE_FORK: ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3551920' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -528,6 +529,8 @@ jobs:
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
 
+      - *verify-setup
+
       - name: Verify workspace — web root exists
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -f /home/coder/drupal-core/index.php
 
@@ -612,7 +615,7 @@ jobs:
         run: coder templates versions archive drupal-core cd-${{ github.run_number }}-${{ github.run_attempt }} --yes || true
 
   drupal-issue-fork-gh:
-    name: Drupal issue fork ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3585397' }} (GH)
+    name: Drupal issue fork ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3551920' }} (GH)
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.owner.login == github.repository_owner }}
     runs-on: ubuntu-latest
     # GitHub's maximum for hosted runners. A job waits in the
@@ -627,7 +630,7 @@ jobs:
       CI: "true"
       DDEV_NONINTERACTIVE: "true"
       NO_COLOR: "1"
-      ISSUE_FORK: ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3585397' }}
+      ISSUE_FORK: ${{ vars.DRUPAL_TEST_ISSUE_FORK || '3551920' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -718,6 +721,8 @@ jobs:
 
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - *verify-setup
 
       - name: Verify workspace — web root exists
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -f /home/coder/drupal-core/index.php

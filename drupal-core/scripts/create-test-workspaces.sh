@@ -25,10 +25,10 @@ DEFAULT_TESTS=(
   "::10"
   "::11"
   # Issue-fork tests
-  "3380334:3380334-user-update-10000:10"
+  "3611598:3611598-block-config-is-d10:10"
   "3515218:3515218-deprecate-nodeispage-and:11"
-  "3562560:3562560-show-both-minor:11"
-  "3164889:3164889-issue-with-the:11"
+  "3649798:3649798-the-validatable-config:11"
+  "3647020:3647020-allow-installing-deprecated-core:11"
   "2555609:2555609-bulk-publish-logging:12"
 )
 

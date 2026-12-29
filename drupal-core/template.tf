@@ -1095,6 +1095,8 @@ TESTENV_EOF
     else
       SITE_NAME="Drupal Core Development"
     fi
+    # Drupal rejects site names longer than 128 characters.
+    SITE_NAME="$${SITE_NAME:0:128}"
 
     if ddev drush status 2>/dev/null | grep -q "Drupal bootstrap.*Successful"; then
       log_setup "✓ Drupal already installed"
