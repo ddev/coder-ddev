@@ -126,7 +126,7 @@ data "coder_parameter" "drupal_version" {
   mutable      = true
   order        = 4
   option {
-    name  = "12.x (main branch)"
+    name  = "12.x (stable)"
     value = "12"
   }
   option {
@@ -726,34 +726,7 @@ COMPOSE_EOF
 
       # Set DRUPAL_CORE so ddev-drupal-contrib's expand-composer-json / ddev poser
       # installs the selected major version instead of defaulting to ^11.
-      #
-      # Version 12 has no stable release yet (targeted for December 2026), so
-      # a caret constraint like "^12" only matches the single tagged
-      # prerelease (e.g. 12.0.0-alpha1) — a frozen snapshot. Composer's
-      # expand_composer_json.php sets prefer-stable=true, which always picks
-      # that tagged prerelease over the continuously-updated 12.0.x dev
-      # branch, even though the branch is ahead of it. That bit us directly:
-      # drupal.org #3625969 (a Twig 3.30 TypeError) was fixed on 12.0.x after
-      # 12.0.0-alpha1 was tagged, so "^12" kept installing the broken alpha
-      # long after the fix landed upstream. Use an explicit dev branch
-      # constraint instead, which Composer always honors regardless of
-      # prefer-stable/minimum-stability, so this cell actually tracks core
-      # HEAD as the workflow comment above claims.
       DRUPAL_CORE_CONSTRAINT="^$DRUPAL_VERSION"
-      if [ "$DRUPAL_VERSION" = "12" ]; then
-        # "12.x-dev" isn't a literal branch name -- it's the version string that
-        # drupal/core's composer.json branch-alias (extra.branch-alias) maps its
-        # actual default git branch onto, so this constraint resolves to the
-        # HEAD of that branch (currently "main"; installed packages report as
-        # "dev-main"). People fixing D12 issues normally work against "main"
-        # directly, so this constraint is meant to track exactly that -- it's
-        # just expressed as a version, not a branch name, because that's what
-        # lets other packages' "^12"-style requirements resolve against the
-        # same install (the reason #212 picked this form over "dev-main"
-        # literally). Expect this whole workaround to go away once 12.0.0
-        # ships and a normal tagged release exists to depend on instead.
-        DRUPAL_CORE_CONSTRAINT="12.x-dev"
-      fi
       ddev dotenv set .ddev/.env.web --drupal-core "$DRUPAL_CORE_CONSTRAINT"
       log_setup "✓ DRUPAL_CORE set to $DRUPAL_CORE_CONSTRAINT"
 
@@ -803,20 +776,21 @@ COMPOSE_EOF
         # symfony/runtime) that aren't pre-listed in allow-plugins.
         jq 'if .config == null then .config = {} else . end | .config["allow-plugins"] = true' composer.json > composer.json.tmp && mv composer.json.tmp composer.json
 
-        # D12 has no stable tagged release yet, so DRUPAL_CORE_CONSTRAINT below
-        # resolves to the 12.x-dev branch. Composer's default dist install for a
-        # -dev/branch version fetches a GitHub zipball (a git-archive snapshot),
-        # which honors drupal/core's own .gitattributes export-ignore rules and
-        # strips the core/tests directory -- so any test referencing core (e.g.
-        # `ddev phpunit web/core/modules/...`) fails with "Cannot open bootstrap
-        # script core/tests/bootstrap.php". A real `git clone` (source install)
-        # does not apply export-ignore, so force source installs for drupal/core
-        # on D12 only -- D10/D11 use real tagged releases, whose dist packages
-        # already include tests, and forcing source there would just slow down
-        # every install for no benefit.
+        # Don't let Composer refuse versions that have security advisories.
+        # drupal/core-recommended pins its dependencies to a minor version, so an
+        # advisory for one of them leaves no installable Drupal until core's next
+        # release. `composer audit` still reports the advisories. Both keys:
+        # policy.* is Composer >=2.11, audit.* older.
+        jq '.config.policy.advisories.block = false | .config.audit["block-insecure"] = false' composer.json > composer.json.tmp && mv composer.json.tmp composer.json
+
+        # drupal/core's Drupal 12 dist packages leave out core/tests (its
+        # .gitattributes marks tests export-ignore), so any test that references
+        # core, e.g. `ddev phpunit web/core/modules/...`, would fail with "Cannot
+        # open bootstrap script core/tests/bootstrap.php". A source install is a
+        # git clone, which includes them. D10/D11 dist packages have the tests.
         if [ "$DRUPAL_VERSION" = "12" ]; then
           jq 'if .config == null then .config = {} else . end | .config["preferred-install"]["drupal/core"] = "source"' composer.json > composer.json.tmp && mv composer.json.tmp composer.json
-          log_setup "✓ drupal/core preferred-install set to source (D12 dev branch strips core/tests from dist)"
+          log_setup "✓ drupal/core preferred-install set to source (D12 dist has no core/tests)"
         fi
 
         # Obtain a GitHub token for Composer OAuth — routes downloads through the
