@@ -169,6 +169,10 @@ jobs:
         name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
 
+      - &verify-setup
+        name: Verify workspace — setup succeeded
+        run: ./scripts/ci-check-setup-status.sh "${{ env.WORKSPACE_NAME }}"
+
       - &verify-webroot
         name: Verify workspace — web root exists
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -f /home/coder/drupal-core/index.php
@@ -347,6 +351,7 @@ jobs:
       - *verify-agent
       - *verify-docker
       - *verify-ddev
+      - *verify-setup
       - *verify-webroot
       - *verify-drush
       - *verify-phpunit
@@ -523,6 +528,8 @@ jobs:
 
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - *verify-setup
 
       - name: Verify workspace — web root exists
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -f /home/coder/drupal-core/index.php
@@ -714,6 +721,8 @@ jobs:
 
       - name: Verify workspace — DDEV installed
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- ddev --version
+
+      - *verify-setup
 
       - name: Verify workspace — web root exists
         run: coder ssh ${{ env.WORKSPACE_NAME }} -- test -f /home/coder/drupal-core/index.php
