@@ -9,7 +9,7 @@
 # Format: PROJECT:DRUPAL_VERSION[:ISSUE:BRANCH]
 # Examples:
 #   token:11
-#   views:11:3568144:3568144-some-fix-2.x
+#   pathauto:11:3629139:3629139-condition-content-type-
 
 set -euo pipefail
 
@@ -18,7 +18,6 @@ TEMPLATE="drupal-contrib"
 # Test matrix: PROJECT:DRUPAL_VERSION or PROJECT:DRUPAL_VERSION:ISSUE:BRANCH
 TESTS=(
   "token:11"
-  "views:11"
   "pathauto:11"
 )
 
@@ -35,7 +34,7 @@ workspace_name() {
   fi
 }
 
-for spec in "$${TESTS[@]}"; do
+for spec in "${TESTS[@]}"; do
   IFS=':' read -r project drupal_version issue branch <<< "$spec"
   issue="${issue:-}"
   branch="${branch:-}"

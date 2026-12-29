@@ -1082,7 +1082,7 @@ In **GitHub → Settings → Secrets and variables → Actions**, add:
 | Name | Value |
 | --- | --- |
 | `TEST_CODER_URL` | `https://staging-coder.ddev.com` |
-| `DRUPAL_TEST_ISSUE_FORK` | A drupal.org issue number (see below); default `3585397` |
+| `DRUPAL_TEST_ISSUE_FORK` | A Drupal core issue number (see below); default `3551920` |
 | `CI_LOCK_SLOTS` | Maximum number of CI workspaces on staging at once (see below); default `2` |
 | `CONTRIB_TEST_PROJECT`, `CONTRIB_TEST_ISSUE_FORK`, `CONTRIB_TEST_DRUPAL_VERSION` | Optional: a contrib module and issue for the contrib issue-fork test, which is skipped without `CONTRIB_TEST_ISSUE_FORK` |
 | `CONTRIB_TEST_GITLAB_PROJECT`, `CONTRIB_TEST_GITLAB_ISSUE_FORK`, `CONTRIB_TEST_GITLAB_DRUPAL_VERSION` | Optional: the same for a project whose issues are on GitLab |
@@ -1096,16 +1096,30 @@ Each integration job creates a Sysbox workspace on the one staging server. Befor
 - **Raise it** if staging has spare CPU and memory and jobs spend a long time waiting for a slot.
 - **Lower it** if jobs fail with agent connection errors (for example "Agent doesn't exist with that id") because staging is overloaded. Each workspace can use up to 8 GB of memory by default; size `N` against the server's cores and memory.
 
-### Choose a test issue for `DRUPAL_TEST_ISSUE_FORK`
+### Choose the test issues
 
-`drupal-integration-test.yml` creates a workspace from a real drupal.org issue fork and checks that the site comes up. Set only the issue number; the workflow looks up the branch and Drupal version through the drupal.org and GitLab APIs. Pick an issue that:
+Three jobs create a workspace from a real issue fork and check that the site comes up. Set only the project and issue number. The workflows look up the branch.
 
-- Has the status **Needs review**.
-- Targets **main** (12.x); search at `drupal.org/project/issues/drupal?status=8&version=12.x-dev`.
-- Has an issue fork at `git.drupalcode.org/issue/drupal-{number}`.
+| Job | Variables | Where the project's issues must be |
+| --- | --- | --- |
+| Drupal core | `DRUPAL_TEST_ISSUE_FORK` | drupal.org |
+| Contrib | `CONTRIB_TEST_PROJECT`, `CONTRIB_TEST_ISSUE_FORK` | drupal.org |
+| Contrib, GitLab | `CONTRIB_TEST_GITLAB_PROJECT`, `CONTRIB_TEST_GITLAB_ISSUE_FORK` | GitLab |
+
+The two contrib jobs cover different ways to look up an issue. Projects move their issues from drupal.org to GitLab over time, so check where the issue page opens before you choose. The contrib job fails if its project has moved. Choose another project when that happens.
+
+For every job, pick an issue that:
+
+- Has an issue fork at `git.drupalcode.org/issue/{project}-{number}`, with a branch named `{number}-...`.
+- Has a branch that is only a few commits behind its target branch. An old branch can fail for reasons that have nothing to do with the templates.
 - Changes a few files (fewer than about 10) and no database schema.
 
-The bare number (`3585397`) and the prefixed form (`drupal-3585397`) both work. Change the variable when the issue is closed or merged.
+Also check the Drupal version:
+
+- **Core:** the workflow reads the version from the issue, and uses 12 for `main`. Pick an issue and a merge request that target `main`.
+- **Contrib:** the workspace uses Drupal 11 unless you set `CONTRIB_TEST_DRUPAL_VERSION` or `CONTRIB_TEST_GITLAB_DRUPAL_VERSION`. The issue branch must support that version.
+
+An issue can stay in use after it is closed or merged, as long as its branch still exists and installs. For the GitLab job, prefer a number that drupal.org uses for unrelated content, such as `ui_icons` issue `3591879`. The job then also checks that the workspace doesn't link to the wrong page.
 
 ## Step 14: Set up workspace lifecycle cleanup
 

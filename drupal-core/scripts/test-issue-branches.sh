@@ -24,9 +24,9 @@ DEFAULT_TESTS=(
   "::11.x:drupal11"
   "::main:drupal12"
   # Issue-fork tests
-  "3380334:3380334-user-update-10000:drupal10"
+  "3611598:3611598-block-config-is-d10:drupal10"
   "3515218:3515218-deprecate-nodeispage-and:drupal11"
-  "3562560:3562560-show-both-minor:drupal11"
+  "3649798:3649798-the-validatable-config:drupal11"
   "2555609:2555609-bulk-publish-logging:drupal12"
 )
 

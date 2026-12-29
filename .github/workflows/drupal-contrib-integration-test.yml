@@ -10,13 +10,20 @@ name: Drupal Contrib Integration Tests
 #                         fork, runs on every push to main, PRs, and nightly
 #
 # Repository variables (optional, set in GitHub → Settings → Variables):
-#   CONTRIB_TEST_PROJECT        - Module machine name for issue fork test (default: token)
+#   CONTRIB_TEST_PROJECT        - Module machine name for issue fork test (default: pathauto).
+#                                 Its issues must be on drupal.org, not GitLab.
 #   CONTRIB_TEST_ISSUE_FORK     - Issue number on drupal.org for that module (no default;
 #                                 skip issue-fork job if unset)
 #   CONTRIB_TEST_DRUPAL_VERSION - Drupal core version for the issue fork test (default: 11).
 #                                 NOTE: field_issue_version for contrib modules is the MODULE
 #                                 version, not the Drupal core version, so it cannot be used
 #                                 to infer the target Drupal version automatically.
+#   CONTRIB_TEST_GITLAB_PROJECT, CONTRIB_TEST_GITLAB_ISSUE_FORK,
+#   CONTRIB_TEST_GITLAB_DRUPAL_VERSION
+#                               - The same for a project whose issues are on GitLab.
+#
+# To choose the issues, see "Choose the test issues" in
+# docs/content/self-hosting/server-setup.md.
 #
 # Requires:
 #   Repository variable: TEST_CODER_URL           - https://staging-coder.ddev.com
@@ -276,7 +283,7 @@ jobs:
         run: coder templates versions archive drupal-contrib ${{ env.WORKSPACE_NAME }} --yes || true
 
   contrib-issue-fork:
-    name: Contrib ${{ vars.CONTRIB_TEST_PROJECT || 'token' }} issue fork
+    name: Contrib ${{ vars.CONTRIB_TEST_PROJECT || 'pathauto' }} issue fork
     # Disabled: self-hosted sysbox runner; use contrib-issue-fork-gh instead.
     # To re-enable: restore `if: ${{ vars.CONTRIB_TEST_ISSUE_FORK != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.owner.login == github.repository_owner) }}`
     if: false
@@ -293,7 +300,7 @@ jobs:
       CI: "true"
       DDEV_NONINTERACTIVE: "true"
       NO_COLOR: "1"
-      CONTRIB_PROJECT: ${{ vars.CONTRIB_TEST_PROJECT || 'token' }}
+      CONTRIB_PROJECT: ${{ vars.CONTRIB_TEST_PROJECT || 'pathauto' }}
       ISSUE_FORK: ${{ vars.CONTRIB_TEST_ISSUE_FORK }}
       CONTRIB_TEST_DRUPAL_VERSION: ${{ vars.CONTRIB_TEST_DRUPAL_VERSION || '11' }}
       ISSUE_BRANCH: ""
@@ -719,7 +726,7 @@ jobs:
         run: coder templates versions archive drupal-contrib ${{ env.WORKSPACE_NAME }} --yes || true
 
   contrib-issue-fork-gh:
-    name: Contrib ${{ vars.CONTRIB_TEST_PROJECT || 'token' }} issue fork (GH)
+    name: Contrib ${{ vars.CONTRIB_TEST_PROJECT || 'pathauto' }} issue fork (GH)
     if: ${{ vars.CONTRIB_TEST_ISSUE_FORK != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.owner.login == github.repository_owner) }}
     runs-on: ubuntu-latest
     # GitHub's maximum for hosted runners. A job waits in the
@@ -734,7 +741,7 @@ jobs:
       CI: "true"
       DDEV_NONINTERACTIVE: "true"
       NO_COLOR: "1"
-      CONTRIB_PROJECT: ${{ vars.CONTRIB_TEST_PROJECT || 'token' }}
+      CONTRIB_PROJECT: ${{ vars.CONTRIB_TEST_PROJECT || 'pathauto' }}
       ISSUE_FORK: ${{ vars.CONTRIB_TEST_ISSUE_FORK }}
       CONTRIB_TEST_DRUPAL_VERSION: ${{ vars.CONTRIB_TEST_DRUPAL_VERSION || '11' }}
       ISSUE_BRANCH: ""
@@ -871,6 +878,19 @@ jobs:
           DIRTY=$(coder ssh ${{ env.WORKSPACE_NAME }} -- git -C /home/coder/${{ env.CONTRIB_PROJECT }} diff --name-only -- . ':!composer.json' | tr -d '\r')
           echo "Modified tracked files (excluding composer.json): ${DIRTY:-<none>}"
           [[ -z "$DIRTY" ]] || { echo "ERROR: working tree has unexpected modifications" >&2; exit 1; }
+
+      - name: Verify workspace — issue link points at drupal.org
+        run: |
+          # contrib-issue-fork-gitlab-gh covers projects with issues on GitLab.
+          # This job must keep covering the drupal.org lookup.
+          WELCOME=$(coder ssh ${{ env.WORKSPACE_NAME }} -- cat /home/coder/WELCOME.txt)
+          echo "$WELCOME"
+          if ! grep -qF "www.drupal.org/project/${{ env.CONTRIB_PROJECT }}/issues/${{ env.ISSUE_NUMBER }}" <<< "$WELCOME"; then
+            echo "ERROR: WELCOME.txt does not link to the drupal.org issue. ${{ env.CONTRIB_PROJECT }} may have moved its issues to GitLab." >&2
+            echo "If so, set CONTRIB_TEST_PROJECT and CONTRIB_TEST_ISSUE_FORK to a project with issues on drupal.org (see docs/content/self-hosting/server-setup.md)." >&2
+            exit 1
+          fi
+          echo "OK: issue link points at drupal.org"
 
       - name: Record owner
         run: |
