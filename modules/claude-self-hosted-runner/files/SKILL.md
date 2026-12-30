@@ -48,9 +48,11 @@ change what it generates, such as DDEV's image tags.
   `git stash push --include-untracked -m "leftovers from an earlier session" && git update-ref "refs/runner-rescue/$(date -u +%Y%m%d-%H%M%S)-leftovers" refs/stash`.
   The ref keeps the stash after the runner clears the stash list.
   Do not commit, delete or restore them.
-- The runner can end your session without warning once the user has sent
-  nothing for 30 minutes. Before you finish a turn and wait for the user,
-  commit your work, and push it if the task includes pushing. What you
+- The runner ends your session without warning after 30 minutes with no
+  message from the user and no background task running, and after 48 hours
+  in any case, which also stops background tasks. Before you finish a turn
+  and wait for the user, commit your work, and push it if the task includes
+  pushing. Make long jobs, such as test suites, resumable. What you
   leave uncommitted is stashed when the session ends, and a resumed session
   may run on another runner, in a checkout without it.
 - If the hook says this session was released earlier and its changes were

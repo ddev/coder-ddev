@@ -45,6 +45,8 @@ while true; do
     done
   ) &
   watcher=$!
+  # The idle limit doesn't apply while a session has background work, so the
+  # 48-hour limit (2880 min) only frees a runner from work that never ends.
   /home/linuxbrew/.linuxbrew/bin/claude self-hosted-runner \
     --environment-secret-file "${secret_file}" \
     --base-dir "$base" \
@@ -54,7 +56,7 @@ while true; do
     --client-label "$CODER_WORKSPACE_NAME-$n" \
     --use-anthropic-git-proxy \
     --release-idle-session-min 30 \
-    --kill-session-after-min 480 \
+    --kill-session-after-min 2880 \
     --health-port 0 \
     --log-file "/tmp/claude-runner-$n.log"
   rc=$?
