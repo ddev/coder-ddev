@@ -19,6 +19,7 @@ RUN apt-get update && \
   direnv \
   dnsutils \
   etckeeper \
+  expect \
   file \
   fzf \
   git \
