@@ -1,11 +1,51 @@
 {
   "permissions": {
     "ask": [
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(git -C * push)",
+      "Bash(git -C * push *)",
+      "Bash(git -c * push)",
+      "Bash(git -c * push *)",
+      "Bash(make push*)",
+      "Bash(make * push*)",
+      "Bash(make *build-and-push*)",
+      "Bash(make *deploy-*)",
+      "Bash(make *archive-inactive-versions*)",
+      "Bash(coder template* push*)",
+      "Bash(coder template* edit*)",
+      "Bash(coder template* promote*)",
+      "Bash(coder template* archive*)",
+      "Bash(gh workflow run *push-image*)",
+      "Bash(gh workflow run *Push Image*)"
     ],
     "deny": [
       "Bash(git push *--no-verify*)",
-      "Bash(docker push *)"
+      "Bash(git push --force *)",
+      "Bash(git push * --force)",
+      "Bash(git push * --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * +*)",
+      "Bash(git -C * push *--no-verify*)",
+      "Bash(git -C * push --force)",
+      "Bash(git -C * push --force *)",
+      "Bash(git -C * push * --force)",
+      "Bash(git -C * push * --force *)",
+      "Bash(git -C * push -f)",
+      "Bash(git -C * push -f *)",
+      "Bash(git -C * push * -f)",
+      "Bash(git -C * push * -f *)",
+      "Bash(git -C * push * +*)",
+      "Bash(docker push *)",
+      "Bash(*gh auth token*)",
+      "Bash(*gh auth status*--show-token*)",
+      "Bash(*gh auth status -t*)",
+      "Bash(*gh auth status * -t*)",
+      "Bash(*credential fill*)",
+      "Bash(*external-auth access-token*)",
+      "Bash(*find-generic-password*)",
+      "Bash(*find-internet-password*)"
     ]
   }
 }

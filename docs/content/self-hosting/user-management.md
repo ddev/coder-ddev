@@ -76,7 +76,7 @@ Without `--password`, the CLI generates a password and prints it for you to pass
 
 ## Templates, organizations and limits
 
-- **Template access:** every user can create workspaces from every template. Restricting a template to some users or groups, multiple organizations and workspace quotas need a [Coder Premium](https://coder.com/pricing) license. The templates work in any organization; push them there with the global `--org` flag.
+- **Template access:** every user can create workspaces from every template. Restricting a template to some users or groups, multiple organizations and workspace quotas need a [Coder Premium](https://coder.com/pricing) license. The templates work in any organization; push them there with `coder templates push --org <name>`.
 - **CPU and memory:** `cpu` and `memory` are template variables, so they apply to every workspace of a template and users can't change them. See [Template variables](overview.md#template-variables).
 - **Disk:** the templates set no disk limit. All workspaces share the host's `/coder-workspaces` directory and Docker data disk, so one large workspace can fill it. [Idle workspace cleanup](operations-guide.md#automated-idle-workspace-cleanup) is the main control; [Disk space](operations-guide.md#disk-space) shows how to find large workspaces.
 

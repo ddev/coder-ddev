@@ -13,6 +13,8 @@ composer.json.tmp
 # .claude/settings.json is shared team configuration and is committed; only
 # personal overrides stay private. https://code.claude.com/docs/en/claude-directory
 **/.claude/settings.local.json
+# A CLAUDE.local.md can stop Claude Code from loading AGENTS.md, so add an
+# `@AGENTS.md` import to it.
 CLAUDE.local.md
 .claude/agent-memory-local/
 
