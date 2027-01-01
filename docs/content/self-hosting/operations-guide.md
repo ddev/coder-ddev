@@ -389,12 +389,19 @@ When disk space runs low:
 
 `scripts/workspace-lifecycle-cleanup.sh` deletes idle workspaces after warning their owners by email. coder.ddev.com runs it daily from a systemd timer; [Step 14 of the server setup](server-setup.md#step-14-set-up-workspace-lifecycle-cleanup) installs it, together with the `workspace-janitor` account and token it uses.
 
-The policy, based on each workspace's `last_used_at`:
+A workspace's last use is the later of:
+
+- Coder's `last_used_at`, which covers connections made through Coder: SSH, VS Code, terminals and apps. Restarting a workspace from the command line doesn't update it.
+- The start of the last Claude Code self-hosted runner session. Coder doesn't see these sessions, because the runner connects out to Anthropic. The script reads the modification time of `workspace/runner-*/_sessions` in each workspace's home under `WORKSPACE_HOMES_DIR` (default `/coder-workspaces`). A runner that only waits for sessions doesn't count as use.
+
+Codex remote control isn't detected. List workspaces used only that way in `EXCLUDE_WORKSPACES`.
+
+The policy:
 
 - After **7 days** idle (`NOTIFY_DAYS`), the owner gets an email, sent through Mailgun, saying the workspace will be deleted.
 - If the workspace is still unused **7 days** after the notice (`DELETE_AFTER_DAYS`), it is deleted with `coder delete`.
 - If the owner uses the workspace before then, the pending notice is cleared.
-- Owners listed in `EXCLUDE_OWNERS` (default `ci-bot`) are skipped.
+- Owners listed in `EXCLUDE_OWNERS` (default `ci-bot`) and workspaces listed in `EXCLUDE_WORKSPACES` are skipped, and any pending notice is cleared. Both are separated by spaces, such as `EXCLUDE_WORKSPACES="alice/codex bob/demo"`. Set them in `/etc/workspace-lifecycle-cleanup.env`.
 
 The first run on an existing server only sends notices, so nothing is deleted until a full grace period has passed.
 
@@ -429,7 +436,7 @@ sudo journalctl -u workspace-lifecycle-cleanup -q -n 50
 
 #### Purge idle workspaces at once
 
-`--purge-idle-days=N` skips the notices and the grace period, and deletes every workspace idle at least `N` days. `EXCLUDE_OWNERS` still applies. It sends no email, needs no Mailgun credentials, and doesn't read or write the state file; the next normal run drops state entries for the purged workspaces. Use it when owners have already been warned some other way and you need the disk space now:
+`--purge-idle-days=N` skips the notices and the grace period, and deletes every workspace idle at least `N` days. `EXCLUDE_OWNERS` and `EXCLUDE_WORKSPACES` still apply. It sends no email, needs no Mailgun credentials, and doesn't read or write the state file; the next normal run drops state entries for the purged workspaces. Use it when owners have already been warned some other way and you need the disk space now:
 
 ```bash
 ./scripts/workspace-lifecycle-cleanup.sh --purge-idle-days=14           # preview

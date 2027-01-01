@@ -11,13 +11,30 @@
 #   days idle, delete 7 days after the notice if the workspace is still
 #   untouched.
 #
-# Policy (state machine per workspace, keyed by workspace id):
-#   - Not yet notified, age(last_used_at) >= NOTIFY_DAYS
+# What counts as use:
+#   The later of Coder's last_used_at and the last Claude Code self-hosted
+#   runner session. Coder only sees connections made through it (SSH, VS Code,
+#   terminals, apps). Runner sessions reach the workspace through an outbound
+#   connection to Anthropic, so a workspace used only that way looks idle to
+#   Coder. Each runner adds entries to <home>/workspace/runner-<n>/_sessions
+#   when a session starts, so that directory's modification time is the last
+#   session's start. An idle or restarted runner doesn't change it. Codex
+#   remote control leaves no such record; list those workspaces in
+#   EXCLUDE_WORKSPACES.
+#
+# Policy (state machine per workspace, keyed by workspace id; "last use" is
+# as defined above):
+#   - Owner or workspace is excluded
+#       -> never notify or delete; drop any state entry, so that ending the
+#          exclusion later starts again with a notice
+#   - Not yet notified, age(last use) >= NOTIFY_DAYS
 #       -> email the owner, record notified_at=now in the state file
-#   - Already notified, but last_used_at advanced past the notice
-#       -> the owner came back; clear the state entry (no deletion)
+#   - Already notified, but last use is less than NOTIFY_DAYS before the
+#     notice, or after it
+#       -> the owner came back, or the notice wasn't due; clear the state
+#          entry (no deletion)
 #   - Already notified, DELETE_AFTER_DAYS have passed since notified_at,
-#     and last_used_at still hasn't advanced
+#     and there has been no such use
 #       -> `coder delete <owner>/<name>`, drop the state entry (on failure
 #          the entry is kept so deletion is retried next run)
 #   - Already notified, still within the grace window
@@ -33,7 +50,7 @@
 #
 # One-off purge mode (--purge-idle-days=N):
 #   Bypasses the notify/grace state machine and deletes every workspace idle
-#   >= N days (EXCLUDE_OWNERS still applies). Sends no email and neither
+#   >= N days (the exclusions still apply). Sends no email and neither
 #   reads nor writes the state file — the next normal run prunes state
 #   entries for anything purged here. Use when owners have already been
 #   notified out of band. Like everything else, it's a dry run unless
@@ -58,6 +75,10 @@
 #   NOTIFY_DAYS         Idle days before the first notice (default: 7)
 #   DELETE_AFTER_DAYS   Days after notice before deletion (default: 7)
 #   EXCLUDE_OWNERS      Space-separated owner usernames to skip (default: ci-bot)
+#   EXCLUDE_WORKSPACES  Space-separated <owner>/<name> workspaces to skip
+#                       (default: none)
+#   WORKSPACE_HOMES_DIR Host directory holding each workspace's home as
+#                       <owner>-<name> (default: /coder-workspaces)
 #   STATE_FILE          Path to the JSON state file
 #                       (default: scripts/state/workspace-lifecycle-state.json)
 #   MAILGUN_API_KEY     Mailgun private API key (required to send, not for dry-run)
@@ -83,6 +104,8 @@ set -euo pipefail
 NOTIFY_DAYS="${NOTIFY_DAYS:-7}"
 DELETE_AFTER_DAYS="${DELETE_AFTER_DAYS:-7}"
 EXCLUDE_OWNERS="${EXCLUDE_OWNERS:-ci-bot}"
+EXCLUDE_WORKSPACES="${EXCLUDE_WORKSPACES:-}"
+WORKSPACE_HOMES_DIR="${WORKSPACE_HOMES_DIR:-/coder-workspaces}"
 STATE_FILE="${STATE_FILE:-scripts/state/workspace-lifecycle-state.json}"
 MAILGUN_BASE_URL="${MAILGUN_BASE_URL:-https://api.mailgun.net/v3}"
 MAILGUN_FROM="${MAILGUN_FROM:-DDEV Coder <support@ddev.com>}"
@@ -158,6 +181,33 @@ epoch_to_iso() {
   date -u -j -r "$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null
 }
 
+# Modification time as an epoch, with GNU stat or BSD stat.
+file_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+}
+
+is_excluded() {
+  local owner="$1" name="$2"
+  grep -qxF -- "$owner" <<<"$(tr ' ' '\n' <<<"$EXCLUDE_OWNERS")" ||
+    grep -qxF -- "$owner/$name" <<<"$(tr ' ' '\n' <<<"$EXCLUDE_WORKSPACES")"
+}
+
+# Epoch of the last use: see "What counts as use" above.
+last_use_epoch() {
+  local owner="$1" name="$2" last_used_at="$3" latest dir mtime
+  latest=$(iso_to_epoch "$last_used_at")
+  for dir in "$WORKSPACE_HOMES_DIR/$owner-$name"/workspace/runner-*/_sessions; do
+    [[ -d "$dir" ]] || continue
+    mtime=$(file_mtime "$dir")
+    # The workspace's user controls this directory; a future time would
+    # exempt the workspace for good.
+    if [[ "$mtime" -gt "$latest" && "$mtime" -le "$now" ]]; then
+      latest="$mtime"
+    fi
+  done
+  echo "$latest"
+}
+
 if ! workspaces_json=$(coder list --all --output json 2>/dev/null); then
   echo "ERROR: 'coder list --all --output json' failed. Is the coder CLI authenticated?" >&2
   exit 1
@@ -191,11 +241,11 @@ if [[ -n "$PURGE_IDLE_DAYS" ]]; then
   while IFS=$'\t' read -r id name owner last_used_at; do
     [[ -z "$id" ]] && continue
 
-    if grep -qx "$owner" <<<"$(tr ' ' '\n' <<<"$EXCLUDE_OWNERS")"; then
+    if is_excluded "$owner" "$name"; then
       continue
     fi
 
-    last_epoch=$(iso_to_epoch "$last_used_at")
+    last_epoch=$(last_use_epoch "$owner" "$name" "$last_used_at")
     age_days=$(((now - last_epoch) / 86400))
 
     if [[ "$age_days" -ge "$PURGE_IDLE_DAYS" ]]; then
@@ -274,12 +324,14 @@ Your DDEV Coder workspace "${workspace_name}" on coder.ddev.com hasn't been
 used since ${last_used_human}. To keep the shared server healthy, idle
 workspaces are automatically deleted after two weeks of inactivity.
 
-If you don't log in and use this workspace before ${delete_date_human}, it
+If you don't use this workspace before ${delete_date_human}, it
 (and everything in it that isn't pushed elsewhere) will be permanently
 deleted.
 
-To keep it: just log in and start the workspace at https://coder.ddev.com
-before that date.
+To keep it: log in at https://coder.ddev.com before that date, start the
+workspace if it's stopped, and connect to it with VS Code, a terminal or SSH,
+or open one of its sites. Starting or restarting it may not be enough. A
+session on its Claude Code self-hosted runner also counts as use.
 
 Can't log in anymore?
 We recently tightened access to coder.ddev.com to a GitHub-org-based login.
@@ -356,23 +408,32 @@ persist_state
 while IFS=$'\t' read -r id name owner last_used_at; do
   [[ -z "$id" ]] && continue
 
-  if grep -qx "$owner" <<<"$(tr ' ' '\n' <<<"$EXCLUDE_OWNERS")"; then
+  entry=$(echo "$state_json" | jq --arg id "$id" '.[$id]')
+
+  if is_excluded "$owner" "$name"; then
+    if [[ "$entry" != "null" ]]; then
+      echo "PRUNE  state entry for excluded workspace $owner/$name"
+      pruned=$((pruned + 1))
+      pruned_details+=("$owner/$name — workspace is excluded, deletion canceled")
+      state_json=$(echo "$state_json" | jq --arg id "$id" 'del(.[$id])')
+      persist_state
+    fi
     continue
   fi
 
-  last_epoch=$(iso_to_epoch "$last_used_at")
+  last_epoch=$(last_use_epoch "$owner" "$name" "$last_used_at")
   age_days=$(((now - last_epoch) / 86400))
-
-  entry=$(echo "$state_json" | jq --arg id "$id" '.[$id]')
 
   if [[ "$entry" != "null" ]]; then
     notified_at=$(echo "$entry" | jq -r '.notified_at')
     notified_epoch=$(iso_to_epoch "$notified_at")
 
-    if [[ "$last_epoch" -gt "$notified_epoch" ]]; then
-      echo "REVIVE  $name (owner=$owner) — used again since notice, clearing pending deletion"
+    # Also true for use shortly before the notice: no notice was due then, so
+    # it was sent without knowing of that use.
+    if [[ "$last_epoch" -gt $((notified_epoch - NOTIFY_DAYS * 86400)) ]]; then
+      echo "REVIVE  $name (owner=$owner) — last used $(epoch_to_ymd "$last_epoch"), clearing pending deletion"
       revived=$((revived + 1))
-      revived_details+=("$owner/$name — used again since notice, deletion canceled")
+      revived_details+=("$owner/$name — last used $(epoch_to_ymd "$last_epoch"), deletion canceled")
       state_json=$(echo "$state_json" | jq --arg id "$id" 'del(.[$id])')
       persist_state
       continue

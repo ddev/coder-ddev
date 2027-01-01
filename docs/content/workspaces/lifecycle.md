@@ -35,7 +35,7 @@ To keep disk space available for everyone, coder.ddev.com deletes workspaces tha
 1. After **7 days** without use, you get an email warning that the workspace will be deleted.
 2. If you still haven't used it **7 days** after that email, it is deleted.
 
-Using the workspace (opening VS Code, a terminal, SSH or one of its sites) cancels the pending deletion. **Keep your work in Git** and push it regularly; treat a workspace as something you can recreate.
+Using the workspace (opening VS Code, a terminal, SSH or one of its sites) cancels the pending deletion. So does a session on its [Claude Code self-hosted runner](ai-tools.md#claude-code-self-hosted-runner). Starting or restarting the workspace may not be enough, and Codex remote control doesn't count, so connect to a workspace you use only that way at least once a week. **Keep your work in Git** and push it regularly; treat a workspace as something you can recreate.
 
 ## Running things automatically on start
 
