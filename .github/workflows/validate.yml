@@ -23,6 +23,8 @@ jobs:
           python-version: "3.11"
       - name: Test configuration and connection helpers
         run: python3 -m unittest discover -s scripts -p 'test_codex_*.py'
+      - name: Test idle workspace cleanup
+        run: python3 -m unittest discover -s scripts -p 'test_workspace_lifecycle_*.py'
 
   validate:
     name: Validate (${{ matrix.template }})
